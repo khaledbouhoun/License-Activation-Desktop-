@@ -23,4 +23,9 @@ class AppLink {
   // Desktop App Key
 
   static const String desktopAppKey = String.fromEnvironment('DESKTOP_APP_KEY');
+
+  // Gmail sender used for client emails. Pass at build time, never commit:
+  // --dart-define=SMTP_USERNAME=... --dart-define=SMTP_PASSWORD=...
+  static const String smtpUsername = String.fromEnvironment('SMTP_USERNAME');
+  static const String smtpPassword = String.fromEnvironment('SMTP_PASSWORD');
 }

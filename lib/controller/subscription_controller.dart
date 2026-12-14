@@ -166,7 +166,7 @@ class SubscriptionController extends GetxController {
     if (sortBy.value == 'date') {
       filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     } else if (sortBy.value == 'expiry') {
-      filtered.where((sub) => sub.expiryDate != null).toList().sort((a, b) => a.expiryDate!.compareTo(b.expiryDate!));
+      filtered.sort(compareByExpiry);
     } else if (sortBy.value == 'name') {
       filtered.sort((a, b) => a.clientName.compareTo(b.clientName));
     }
@@ -176,6 +176,14 @@ class SubscriptionController extends GetxController {
 
     // Clear selection if current items are not in filtered list
     // (Optional: depending on desired UX)
+  }
+
+  /// Soonest expiry first; subscriptions not activated yet (no expiry) last.
+  static int compareByExpiry(SubscriptionModel a, SubscriptionModel b) {
+    if (a.expiryDate == null && b.expiryDate == null) return 0;
+    if (a.expiryDate == null) return 1;
+    if (b.expiryDate == null) return -1;
+    return a.expiryDate!.compareTo(b.expiryDate!);
   }
 
   // Change filter status
@@ -331,8 +339,8 @@ class SubscriptionController extends GetxController {
       return;
     }
 
-    final username = 'SavSoftel@gmail.com';
-    final password = 'nxex olun rata simu';
+    final username = AppLink.smtpUsername;
+    final password = AppLink.smtpPassword;
     final smtpServer = gmail(username, password);
 
     final String subject = "ABONNEMENT EXPIRÉ - ${sub.applicationName}";
@@ -590,8 +598,8 @@ class SubscriptionController extends GetxController {
       return;
     }
 
-    final username = 'SavSoftel@gmail.com';
-    final password = 'nxex olun rata simu';
+    final username = AppLink.smtpUsername;
+    final password = AppLink.smtpPassword;
     final smtpServer = gmail(username, password);
 
     final String subject = "Abonnement Activé – ${sub.applicationName}";
