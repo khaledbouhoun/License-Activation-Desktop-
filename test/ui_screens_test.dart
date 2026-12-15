@@ -27,6 +27,10 @@ import 'package:softel_control/data/model/license_model.dart';
 import 'package:softel_control/data/model/subscription_model.dart';
 import 'package:softel_control/main_screen.dart';
 import 'package:softel_control/view/auth/login_screen.dart';
+import 'package:softel_control/controller/anydesk_controller.dart';
+import 'package:softel_control/core/services/anydesk/anydesk_service.dart';
+import 'package:softel_control/core/services/anydesk/windows_registry.dart';
+import 'package:softel_control/view/anydesk/anydesk_config_dialog.dart';
 import 'package:softel_control/view/client/add_edit_client_dialog.dart';
 import 'package:softel_control/view/cloudflare/create_tunnel_dialog.dart';
 import 'package:softel_control/view/cloudflare/route_dialog.dart';
@@ -231,6 +235,34 @@ void _register() {
       LicenseModel(id: i, subscriptionId: 1, startDate: _now.subtract(Duration(days: i * 6))),
   ]);
   Get.lazyPut<LicenseController>(() => _Licences(), fenix: true);
+  Get.put(
+    AnyDeskController(
+      service: AnyDeskService(
+        registry: _MemRegistry(),
+        launcher: (_) async => true,
+        fileExists: (p) => p.toLowerCase() == _anyDeskExe.toLowerCase(),
+        listDirectory: (_) => const [],
+        environment: const {'USERPROFILE': r'C:\Users\Staff'},
+        appDirectory: r'C:\Apps\Softel',
+      ),
+      prefs: null,
+    ),
+    permanent: true,
+  ).executablePath.value = _anyDeskExe;
+}
+
+const _anyDeskExe = r'C:\Users\Staff\Downloads\AnyDesk.exe';
+
+class _MemRegistry implements RegistryAccess {
+  final _data = <String, String>{};
+  @override
+  String? readString(RegistryRoot root, String path, {String? name}) =>
+      _data['${root == RegistryRoot.classesRoot ? 'Software\\Classes\\' : ''}$path|$name'.toLowerCase()];
+  @override
+  void writeString(RegistryRoot root, String path, String value, {String? name}) =>
+      _data['$path|$name'.toLowerCase()] = value;
+  @override
+  void deleteTree(RegistryRoot root, String path) {}
 }
 
 Widget _app(Widget home, ThemeMode mode) => RepaintBoundary(
@@ -339,6 +371,22 @@ void main() {
         Get.back();
         cf.selected.value = null;
         await tester.pump(const Duration(milliseconds: 400));
+
+        // Remote support (AnyDesk)
+        final ad = Get.find<AnyDeskController>();
+        dash.changeNavigation('/remote');
+        await _shot(tester, '$tag-18-remote-support');
+        ad.idController.text = '987 654 321';
+        await tester.runAsync(() => ad.connect());
+        await _shot(tester, '$tag-19-remote-waiting');
+        ad.reset();
+        showAnyDeskConfigDialog();
+        await tester.pump(const Duration(milliseconds: 400));
+        ad.testIntegration();
+        await _shot(tester, '$tag-20-dialog-anydesk');
+        Get.back();
+        await tester.pump(const Duration(milliseconds: 400));
+        dash.changeNavigation('/subscriptions');
         showConfirmDialog(
           title: 'Delete this subscription?',
           message: 'The licence key stops working on every device. This cannot be undone.',

@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:softel_control/controller/auth_controller.dart';
 import 'package:softel_control/controller/dashboard_controller.dart';
 import 'package:softel_control/core/theme/theme_controller.dart';
+import 'package:softel_control/view/anydesk/remote_support_view.dart';
 import 'package:softel_control/view/application/application_view.dart';
 import 'package:softel_control/view/client/client_view.dart';
 import 'package:softel_control/view/cloudflare/tunnels_view.dart';
@@ -25,6 +26,7 @@ const _nav = [
   _NavEntry('/clients', 'Clients', Icons.people_alt_outlined, Icons.people_alt_rounded),
   _NavEntry('/applications', 'Applications', Icons.widgets_outlined, Icons.widgets_rounded),
   _NavEntry('/tunnels', 'Cloudflare tunnels', Icons.cloud_outlined, Icons.cloud_rounded),
+  _NavEntry('/remote', 'Remote support', Icons.support_agent_outlined, Icons.support_agent_rounded),
 ];
 
 /// User choice to collapse or expand the sidebar; null follows the window width.
@@ -59,6 +61,11 @@ class MainScreen extends GetView<DashboardController> {
                         duration: Motion.base,
                         switchInCurve: Motion.curve,
                         switchOutCurve: Curves.easeIn,
+                        // Pages fill the area, so short pages start at the top.
+                        layoutBuilder: (current, previous) => Stack(
+                          fit: StackFit.expand,
+                          children: [...previous, ?current],
+                        ),
                         transitionBuilder: (child, anim) => FadeTransition(
                           opacity: anim,
                           child: SlideTransition(
@@ -94,6 +101,8 @@ class MainScreen extends GetView<DashboardController> {
         return const ApplicationView();
       case 4:
         return const TunnelsView();
+      case 6:
+        return const RemoteSupportView();
       default:
         return const EmptyState(
           icon: Icons.construction_outlined,

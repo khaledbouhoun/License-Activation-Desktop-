@@ -5,13 +5,14 @@ import 'package:softel_control/controller/client_controller.dart';
 import 'package:softel_control/controller/cloudflare_controller.dart';
 import 'package:softel_control/controller/dashboard_controller.dart';
 import 'package:softel_control/data/model/client_model.dart';
+import 'package:softel_control/view/anydesk/remote_support_view.dart';
 import 'package:softel_control/view/client/add_edit_client_dialog.dart';
 import 'package:softel_control/widget/ui/ui.dart';
 
 /// Search text of the clients page, kept while moving between pages.
 final RxString _query = ''.obs;
 
-enum _ClientAction { tunnels, edit, delete }
+enum _ClientAction { tunnels, anydesk, edit, delete }
 
 class ClientView extends GetView<ClientController> {
   const ClientView({super.key});
@@ -32,6 +33,8 @@ class ClientView extends GetView<ClientController> {
       case _ClientAction.tunnels:
         Get.find<CloudflareController>().clientFilter.value = client.id;
         Get.find<DashboardController>().changeNavigation('/tunnels');
+      case _ClientAction.anydesk:
+        Get.dialog(AnyDeskConnectDialog(clientName: client.name));
       case _ClientAction.edit:
         _openDialog(context, client);
       case _ClientAction.delete:
@@ -47,6 +50,7 @@ class ClientView extends GetView<ClientController> {
   static const _actions = <MenuAction<_ClientAction>?>[
     MenuAction(_ClientAction.edit, 'Edit', Icons.edit_outlined),
     MenuAction(_ClientAction.tunnels, 'Cloudflare tunnels', Icons.cloud_outlined),
+    MenuAction(_ClientAction.anydesk, 'Connect with AnyDesk', Icons.support_agent_outlined),
     MenuAction.divider,
     MenuAction(_ClientAction.delete, 'Delete', Icons.delete_outline_rounded, danger: true),
   ];

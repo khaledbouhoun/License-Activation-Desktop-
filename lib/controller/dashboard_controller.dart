@@ -309,6 +309,9 @@ class DashboardController extends GetxController {
       case '/settings':
         selectedIndex.value = 5;
         break;
+      case '/remote':
+        selectedIndex.value = 6;
+        break;
     }
   }
 

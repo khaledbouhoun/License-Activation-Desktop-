@@ -52,6 +52,24 @@ rebuild; old builds will show "The server rejected the admin key".
 ⚠️ The admin key can be extracted from the .exe by anyone who has it. Keep
 the build on the staff PCs only and never share it outside the company.
 
+## 🖥️ Remote support (AnyDesk)
+
+**Remote support** in the sidebar (Ctrl+6), or **Connect with AnyDesk** in a
+client's menu:
+
+1. Type the AnyDesk ID shown on the client PC and press **Connect via AnyDesk**.
+2. The first time, the app finds AnyDesk.exe (this app's folder, Downloads,
+   Desktop, Program Files, or the path you chose) and registers the
+   `anydesk://` link for your Windows user only (HKCU, no administrator
+   rights). It reads the registration back before opening AnyDesk.
+3. The status shows **Waiting for user authorization**: AnyDesk is open, and
+   the session starts only when the person at the client PC accepts it.
+
+**Configure AnyDesk** lets you choose AnyDesk.exe (Browse or Detect), register
+the link and run **Test integration**. An existing registration that points to
+another AnyDesk that still exists is only replaced after you confirm. The
+chosen path and recent IDs are saved between launches.
+
 ## ☁️ Cloudflare tunnels
 
 The **Cloudflare Tunnels** section (cloud icon in the sidebar, or the cloud
