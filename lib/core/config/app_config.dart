@@ -23,8 +23,7 @@ class AppConfig {
   static bool get hasAdminKey => adminKey.trim().isNotEmpty;
 
   /// Hash used for [loginPasswordHash].
-  static String hashPassword(String password) =>
-      sha256.convert(utf8.encode('softel-control:$password')).toString();
+  static String hashPassword(String password) => sha256.convert(utf8.encode('softel-control:$password')).toString();
 
   /// Whether [password] is the shared login password.
   static bool checkPassword(String password, {String? expectedHash}) {

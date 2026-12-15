@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:softel_control/core/services/admin_session.dart';
 import 'package:get/get.dart';
 import 'package:mailer/mailer.dart';
 import 'package:mailer/smtp_server.dart';
@@ -71,7 +72,9 @@ class SubscriptionController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    loadSubscriptions();
+    // Data loads after login (AuthController reloads it); before that the
+    // server would answer 401.
+    if (AdminSession.isSignedIn) loadSubscriptions();
 
     // Add workers to apply filters when selection changes
     ever(clientSelcted, (_) => applyFilters());

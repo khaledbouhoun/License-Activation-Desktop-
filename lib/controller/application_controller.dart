@@ -1,3 +1,4 @@
+import 'package:softel_control/core/services/admin_session.dart';
 import 'package:get/get.dart';
 import 'package:softel_control/controller/dashboard_controller.dart';
 import 'package:softel_control/core/functions/auth_post.dart';
@@ -21,7 +22,9 @@ class ApplicationController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    loadApplications();
+    // Data loads after login (AuthController reloads it); before that the
+    // server would answer 401.
+    if (AdminSession.isSignedIn) loadApplications();
   }
 
   @override
