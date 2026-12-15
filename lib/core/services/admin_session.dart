@@ -1,7 +1,8 @@
-/// Holds the admin key typed on the login screen, in memory only.
+/// Holds the admin key for the signed-in session.
 ///
-/// The key is never written to disk or compiled into the app. The server
-/// checks it on every admin request (X-Desktop-App-Key header).
+/// The key comes from the build config (AppConfig.adminKey) and is set after
+/// the login password is accepted. The server checks it on every admin
+/// request (X-Desktop-App-Key header).
 class AdminSession {
   AdminSession._();
 

@@ -9,6 +9,7 @@ import 'package:softel_control/controller/application_controller.dart';
 import 'package:softel_control/controller/client_controller.dart';
 import 'package:softel_control/controller/dashboard_controller.dart';
 import 'package:softel_control/controller/subscription_controller.dart';
+import 'package:softel_control/core/config/app_config.dart';
 import 'package:softel_control/core/services/admin_session.dart';
 import 'package:softel_control/linkapi.dart';
 import 'package:softel_control/main_screen.dart';
@@ -28,7 +29,7 @@ class AuthController extends GetxController {
   RxString errorText = ''.obs;
   GlobalKey<FormState> formKey = GlobalKey<FormState>();
 
-  // Show/Hide key
+  // Show/Hide password
   void showPassword() {
     hidePassword.value = !hidePassword.value;
   }
@@ -38,10 +39,7 @@ class AuthController extends GetxController {
     final c = client ?? http.Client();
     try {
       final response = await c
-          .get(
-            Uri.parse(AppLink.adminPing),
-            headers: {'Accept': 'application/json', 'X-DESKTOP-APP-KEY': key},
-          )
+          .get(Uri.parse(AppLink.adminPing), headers: {'Accept': 'application/json', 'X-DESKTOP-APP-KEY': key})
           .timeout(const Duration(seconds: 20));
       if (response.statusCode == 200) return AdminKeyCheck.valid;
       if (response.statusCode == 401 || response.statusCode == 403) return AdminKeyCheck.invalid;
@@ -59,14 +57,24 @@ class AuthController extends GetxController {
     }
   }
 
-  // Login: the typed admin key is checked by the server, then kept in memory.
+  // Login: the shared password is checked here, then the admin key built
+  // into the app is checked by the server and kept in memory for requests.
   Future<void> login() async {
     errorText.value = '';
     if (!formKey.currentState!.validate()) return;
 
-    final key = normalizeAdminKey(passwordController.text);
     isLoading.value = true;
     try {
+      if (!AppConfig.checkPassword(passwordController.text)) {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        errorText.value = 'Incorrect password';
+        return;
+      }
+      if (!AppConfig.hasAdminKey) {
+        errorText.value = 'This build has no admin key. Rebuild it with config/local.json (see README).';
+        return;
+      }
+      final key = normalizeAdminKey(AppConfig.adminKey);
       switch (await checkAdminKey(key)) {
         case AdminKeyCheck.valid:
           AdminSession.signIn(key);
@@ -74,7 +82,7 @@ class AuthController extends GetxController {
           _reloadData();
           Get.offAll(() => MainScreen());
         case AdminKeyCheck.invalid:
-          errorText.value = 'Incorrect admin key';
+          errorText.value = 'The server rejected the admin key in this build. Rebuild the app with the current key.';
         case AdminKeyCheck.unreachable:
           errorText.value = 'Cannot reach the server. Check the internet connection and try again.';
       }
@@ -94,7 +102,7 @@ class AuthController extends GetxController {
     }
   }
 
-  // Logout: forget the key and go back to the login screen.
+  // Logout: forget the session and go back to the login screen.
   Future<void> logout() async {
     AdminSession.signOut();
     Get.offAll(() => const LoginScreen());

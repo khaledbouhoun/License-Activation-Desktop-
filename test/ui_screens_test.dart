@@ -276,7 +276,7 @@ void main() {
         // Login
         await tester.pumpWidget(_app(const LoginScreen(), mode));
         await _shot(tester, '$tag-01-login');
-        Get.find<AuthController>().errorText.value = 'Incorrect admin key';
+        Get.find<AuthController>().errorText.value = 'Incorrect password';
         await _shot(tester, '$tag-02-login-error');
         Get.find<AuthController>().errorText.value = '';
 

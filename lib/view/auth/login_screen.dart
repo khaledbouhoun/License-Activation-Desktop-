@@ -32,17 +32,17 @@ class LoginScreen extends GetView<AuthController> {
                   Text('Sign in to Softel Control', style: t.display),
                   const SizedBox(height: Space.x2),
                   Text(
-                    'Enter the admin key to manage licences, subscriptions and tunnels.',
+                    'Enter the team password to manage licences, subscriptions and tunnels.',
                     style: t.bodySecondary.copyWith(height: 1.5),
                   ),
                   const SizedBox(height: Space.x8),
                   LabeledField(
-                    label: 'Admin key',
+                    label: 'Password',
                     child: Obx(
                       () => TextFormField(
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
-                            return 'Please enter the admin key';
+                            return 'Enter the password';
                           }
                           return null;
                         },
@@ -50,14 +50,14 @@ class LoginScreen extends GetView<AuthController> {
                         controller: controller.passwordController,
                         autofocus: true,
                         obscureText: controller.hidePassword.value,
-                        style: t.mono,
+                        style: t.body,
                         decoration: InputDecoration(
-                          hintText: 'Paste the key',
+                          hintText: 'Password',
                           hintStyle: t.body.copyWith(color: c.textTertiary),
                           contentPadding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: 12),
-                          prefixIcon: const Icon(Icons.key_outlined, size: 17),
+                          prefixIcon: const Icon(Icons.lock_outline_rounded, size: 17),
                           suffixIcon: IconButton(
-                            tooltip: controller.hidePassword.value ? 'Show key' : 'Hide key',
+                            tooltip: controller.hidePassword.value ? 'Show password' : 'Hide password',
                             iconSize: 17,
                             icon: Icon(
                               controller.hidePassword.value ? Icons.visibility_outlined : Icons.visibility_off_outlined,
@@ -69,7 +69,7 @@ class LoginScreen extends GetView<AuthController> {
                     ),
                   ),
 
-                  // Server answer (wrong key, no connection)
+                  // Wrong password, rejected key, no connection
                   Obx(
                     () => AnimatedSize(
                       duration: Motion.base,
@@ -87,7 +87,7 @@ class LoginScreen extends GetView<AuthController> {
                     () => SizedBox(
                       height: 40,
                       child: AppButton(
-                        label: controller.isLoading.value ? 'Checking key…' : 'Sign in',
+                        label: controller.isLoading.value ? 'Signing in…' : 'Sign in',
                         kind: ButtonKind.primary,
                         loading: controller.isLoading.value,
                         expand: true,
@@ -103,7 +103,7 @@ class LoginScreen extends GetView<AuthController> {
                       const SizedBox(width: Space.x2),
                       Expanded(
                         child: Text(
-                          'The key is checked by the server and kept in memory only. Logging out forgets it.',
+                          'For Softel staff only. Logging out returns to this screen.',
                           style: t.caption,
                         ),
                       ),

@@ -25,16 +25,32 @@
 
 ## 🔑 Logging in
 
-The app has no password built in. At start it asks for the **admin key**
-(the backend's `DESKTOP_APP_KEY`). The key is checked by the server
-(`GET /api/admin/ping`) and kept in memory only until you log out or close
-the app. If the key is changed on the server, log in again with the new one.
+The app is for internal use by Softel staff. The login screen asks for one
+shared password (default `softel@2026`). The backend admin key
+(`DESKTOP_APP_KEY`) is compiled into the app at build time, so nobody has to
+type it. After the password is accepted the app checks the key with the
+server (`GET /api/admin/ping`).
 
-Email sending needs the Gmail sender at build time (never commit it):
+### Building
+
+1. Copy `config/local.example.json` to `config/local.json` (git-ignored,
+   never commit it) and put the current admin key in `ADMIN_KEY`. Add
+   `SMTP_USERNAME` / `SMTP_PASSWORD` there too if the build should send email.
+2. Build:
 
 ```
-flutter build windows --release --dart-define=SMTP_USERNAME=... --dart-define=SMTP_PASSWORD=...
+flutter build windows --release --dart-define-from-file=config/local.json
 ```
+
+To change the login password without touching the code, add
+`LOGIN_PASSWORD_HASH` to `config/local.json`: the SHA-256 hex of
+`softel-control:<new password>`.
+
+If the admin key is rotated on the server, update `config/local.json` and
+rebuild; old builds will show "The server rejected the admin key".
+
+⚠️ The admin key can be extracted from the .exe by anyone who has it. Keep
+the build on the staff PCs only and never share it outside the company.
 
 ## ☁️ Cloudflare tunnels
 

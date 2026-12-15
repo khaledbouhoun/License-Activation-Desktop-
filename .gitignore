@@ -60,3 +60,6 @@ secrets.xml
 /windows/all_build.vcxproj
 /windows/all_build.vcxproj.filters
 
+
+# Build-time secrets (admin key, SMTP). Never commit.
+/config/local.json
