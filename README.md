@@ -164,3 +164,18 @@ This project includes a pre-configured `.gitignore` to protect sensitive data.
 ## 📄 License
 
 This project is licensed under the MIT License - see the LICENSE file for details.
+
+## 📦 Installers
+
+Inno Setup 6 script: `installer/softel_control.iss`. After the release
+builds, from the project folder (PowerShell):
+
+```
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\softel_control.iss
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DFlavor=old "/DSourceDir=..\..\softel_control_win-old\build\windows\x64\runner\Release" installer\softel_control.iss
+```
+
+Both land in `..\installers\` (`SoftelControl-Setup-<version>.exe` and
+`...-old-pc.exe` for the Flutter 3.44.2 build). They bundle the whole Release
+folder plus the Visual C++ runtime DLLs, and share one app id, so installing
+one replaces the other.
