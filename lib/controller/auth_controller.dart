@@ -14,6 +14,9 @@ import 'package:softel_control/linkapi.dart';
 import 'package:softel_control/main_screen.dart';
 import 'package:softel_control/view/auth/login_screen.dart';
 
+/// The key as pasted, without spaces, tabs or line breaks copied along with it.
+String normalizeAdminKey(String input) => input.replaceAll(RegExp(r'\s'), '');
+
 /// Result of checking an admin key against the server.
 enum AdminKeyCheck { valid, invalid, unreachable }
 
@@ -49,6 +52,8 @@ class AuthController extends GetxController {
       return AdminKeyCheck.unreachable;
     } on http.ClientException {
       return AdminKeyCheck.unreachable;
+    } on ArgumentError {
+      return AdminKeyCheck.invalid; // e.g. characters not allowed in a header
     } finally {
       if (client == null) c.close();
     }
@@ -59,7 +64,7 @@ class AuthController extends GetxController {
     errorText.value = '';
     if (!formKey.currentState!.validate()) return;
 
-    final key = passwordController.text.trim();
+    final key = normalizeAdminKey(passwordController.text);
     isLoading.value = true;
     try {
       switch (await checkAdminKey(key)) {

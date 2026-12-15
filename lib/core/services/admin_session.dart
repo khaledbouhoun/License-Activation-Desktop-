@@ -10,7 +10,7 @@ class AdminSession {
   static String get key => _key;
   static bool get isSignedIn => _key.isNotEmpty;
 
-  static void signIn(String key) => _key = key.trim();
+  static void signIn(String key) => _key = key.replaceAll(RegExp(r'\s'), '');
   static void signOut() => _key = '';
 
   static Map<String, String> headers() => {

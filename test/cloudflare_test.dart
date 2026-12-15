@@ -157,6 +157,10 @@ void main() {
       expect(await AuthController.checkAdminKey('wrong', client: client), AdminKeyCheck.invalid);
     });
 
+    test('pasted keys lose spaces and line breaks', () {
+      expect(normalizeAdminKey('  abc\r\ndef \t'), 'abcdef');
+    });
+
     test('server errors and network failures are not a wrong key', () async {
       final down = MockClient((_) async => http.Response('oops', 500));
       expect(await AuthController.checkAdminKey('k', client: down), AdminKeyCheck.unreachable);
