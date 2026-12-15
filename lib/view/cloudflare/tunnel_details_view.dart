@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:softel_control/controller/cloudflare_controller.dart';
 import 'package:softel_control/data/model/cloudflare_models.dart';
+import 'package:softel_control/view/anydesk/client_anydesk_field.dart';
 import 'package:softel_control/view/cloudflare/install_card.dart';
 import 'package:softel_control/view/cloudflare/route_dialog.dart';
 import 'package:softel_control/view/cloudflare/tunnel_status_chip.dart';
@@ -87,6 +88,12 @@ class TunnelDetailsView extends GetView<CloudflareController> {
                       showToken: controller.showToken.value,
                       onLoad: controller.loadInstall,
                       onToggleToken: () => controller.showToken.toggle(),
+                      onCopyInstaller: controller.copyInstallerToClipboard,
+                      installerBusy: controller.installerBusy.value,
+                      anyDesk: ClientAnyDeskField(
+                        key: ValueKey('anydesk-${t.clientId}'),
+                        clientId: t.clientId,
+                      ),
                     ),
                   ],
                 ),

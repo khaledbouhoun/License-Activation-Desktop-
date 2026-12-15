@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:softel_control/core/services/admin_session.dart';
 import 'package:get/get.dart';
 import 'package:softel_control/controller/client_controller.dart';
 import 'package:softel_control/controller/subscription_controller.dart';
@@ -175,6 +176,8 @@ class DashboardController extends GetxController {
   }
 
   Future<void> loadLicence() async {
+    // Before login there is no admin key and the server answers 401.
+    if (!AdminSession.isSignedIn) return;
     try {
       isLoading.value = true;
       var response = await authGet(AppLink.licenses);

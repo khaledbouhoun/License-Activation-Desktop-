@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:softel_control/core/functions/auth_post.dart';
+import 'package:softel_control/core/services/cloudflared_installer.dart';
+import 'package:softel_control/core/services/windows_clipboard.dart';
 import 'package:softel_control/data/model/cloudflare_models.dart';
 import 'package:softel_control/linkapi.dart';
 import 'package:softel_control/widget/ui/ui.dart';
@@ -43,6 +45,11 @@ class CloudflareController extends GetxController {
   final Rxn<TunnelInstallInfo> install = Rxn<TunnelInstallInfo>();
   final RxBool installLoading = false.obs;
   final RxBool showToken = false.obs;
+
+  /// Copying cloudflared.exe to the clipboard (downloads it the first time).
+  final RxBool installerBusy = false.obs;
+  CloudflaredInstaller installer = CloudflaredInstaller();
+  void Function(List<String> paths) copyFilesToClipboard = WindowsClipboard.copyFiles;
   Timer? _statusTimer;
 
   static const statusRefreshEvery = Duration(seconds: 10);
@@ -165,6 +172,40 @@ class CloudflareController extends GetxController {
       installLoading.value = false;
     }
   }
+
+  /// Puts cloudflared.exe on the clipboard as a file, ready to paste on the
+  /// client PC (in Explorer or an AnyDesk window). Returns true on success.
+  Future<bool> copyInstallerToClipboard() async {
+    if (installerBusy.value) return false;
+    installerBusy.value = true;
+    try {
+      if (install.value == null) await loadInstall();
+      final url = install.value?.downloadUrl ?? '';
+      if (url.isEmpty) {
+        AppNotify.show('Installer', 'The server did not give a download link for cloudflared.', tone: Tone.danger);
+        return false;
+      }
+      final path = await installer.ensure(url);
+      copyFilesToClipboard([path]);
+      AppNotify.show(
+        'cloudflared.exe copied',
+        'Paste it with Ctrl+V in a folder on the client PC, for example C:\\cloudflared.',
+        tone: Tone.success,
+      );
+      return true;
+    } catch (e) {
+      AppNotify.show('Installer', 'Could not copy cloudflared.exe: ${_reason(e)}', tone: Tone.danger);
+      return false;
+    } finally {
+      installerBusy.value = false;
+    }
+  }
+
+  static String _reason(Object e) => switch (e) {
+        FormatException(:final message) => message,
+        StateError(:final message) => message,
+        _ => e.toString(),
+      };
 
   Future<bool> deleteTunnel(CloudflareTunnel tunnel) async {
     try {

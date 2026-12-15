@@ -147,6 +147,27 @@ class AnyDeskController extends GetxController {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // AnyDesk ID saved per client (this PC only)
+  // ---------------------------------------------------------------------------
+
+  static String clientKey(int clientId) => 'anydesk_client_$clientId';
+
+  String clientAnyDeskId(int clientId) => _prefs?.getString(clientKey(clientId)) ?? '';
+
+  /// Saves a valid ID for the client; an empty value forgets it.
+  /// Returns the validation message when the ID is not valid.
+  String? saveClientAnyDeskId(int clientId, String raw) {
+    if (raw.trim().isEmpty) {
+      _prefs?.remove(clientKey(clientId));
+      return null;
+    }
+    final invalid = AnyDeskId.validate(raw);
+    if (invalid != null) return invalid;
+    _prefs?.setString(clientKey(clientId), AnyDeskId.normalize(raw));
+    return null;
+  }
+
   /// Back to Ready, e.g. after the session was accepted or the user gave up.
   void reset() {
     state.value = AnyDeskState.ready;

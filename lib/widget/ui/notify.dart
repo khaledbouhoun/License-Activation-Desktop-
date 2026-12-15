@@ -22,6 +22,7 @@ abstract final class AppNotify {
   }
 
   static void show(String title, String message, {Tone tone = Tone.info, Duration? duration}) {
+    if (Get.overlayContext == null) return; // no window yet (or a unit test)
     final ctx = Get.context;
     final c = (ctx == null ? null : Theme.of(ctx).extension<AppColors>()) ?? AppColors.dark;
     final t = AppTypography(c);

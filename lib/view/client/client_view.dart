@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
+import 'package:softel_control/controller/anydesk_controller.dart';
 import 'package:softel_control/controller/client_controller.dart';
 import 'package:softel_control/controller/cloudflare_controller.dart';
 import 'package:softel_control/controller/dashboard_controller.dart';
@@ -34,6 +35,9 @@ class ClientView extends GetView<ClientController> {
         Get.find<CloudflareController>().clientFilter.value = client.id;
         Get.find<DashboardController>().changeNavigation('/tunnels');
       case _ClientAction.anydesk:
+        final anyDesk = Get.find<AnyDeskController>();
+        final saved = anyDesk.clientAnyDeskId(client.id);
+        if (saved.isNotEmpty) anyDesk.idController.text = groupAnyDeskId(saved);
         Get.dialog(AnyDeskConnectDialog(clientName: client.name));
       case _ClientAction.edit:
         _openDialog(context, client);
