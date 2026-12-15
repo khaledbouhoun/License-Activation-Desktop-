@@ -1,10 +1,6 @@
 class AppLink {
   static const String server = "https://licenseactivation.softel.dz/api";
 
-  // Auth
-  static const String login = "$server/login";
-  static const String logout = "$server/logout";
-  static const String profile = "$server/profile";
 
   // Dashboard
   // static const String dashboardStats = "$server/dashboard/stats";
@@ -20,9 +16,12 @@ class AppLink {
   // Licenses
   static const String licenses = "$server/licenses";
 
-  // Desktop App Key
+  // Admin key check (the key itself is typed at login, see AdminSession)
+  static const String adminPing = "$server/admin/ping";
 
-  static const String desktopAppKey = String.fromEnvironment('DESKTOP_APP_KEY');
+  // Cloudflare tunnels
+  static const String cloudflareZones = "$server/cloudflare/zones";
+  static const String cloudflareTunnels = "$server/cloudflare/tunnels";
 
   // Gmail sender used for client emails. Pass at build time, never commit:
   // --dart-define=SMTP_USERNAME=... --dart-define=SMTP_PASSWORD=...

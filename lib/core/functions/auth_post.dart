@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:softel_control/linkapi.dart';
+import 'package:softel_control/core/services/admin_session.dart';
 
 /// Sends an authenticated POST request to the given URL.
 /// Adds Authorization header with Bearer token and X-DESKTOP-APP-KEY.
@@ -10,11 +10,7 @@ Future<http.Response> authPost(String url, Map<String, dynamic> body) async {
   try {
     final response = await http.post(
       Uri.parse(url),
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'X-DESKTOP-APP-KEY': AppLink.desktopAppKey,
-      },
+      headers: AdminSession.headers(),
       body: jsonEncode(body),
     );
 
@@ -38,16 +34,11 @@ Future<http.Response> authGet(String url) async {
     final response = await http
         .get(
           Uri.parse(url),
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'X-DESKTOP-APP-KEY': AppLink.desktopAppKey,
-          },
+          headers: AdminSession.headers(),
         )
         .timeout(Duration(seconds: 30));
     print("AuthGet Request to: $url");
     print("AuthGet Status Code: ${response.statusCode}");
-    print("AuthGet Response: ${response.body}");
 
     if (response.statusCode == 401) {
       print("AuthGet 401 Unauthorized.");
@@ -67,11 +58,7 @@ Future<http.Response> authPut(String url, Map<String, dynamic> body) async {
   try {
     final response = await http.put(
       Uri.parse(url),
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'X-DESKTOP-APP-KEY': AppLink.desktopAppKey,
-      },
+      headers: AdminSession.headers(),
       body: jsonEncode(body),
     );
 
@@ -93,11 +80,7 @@ Future<http.Response> authDelete(String url, Map<String, dynamic> body) async {
   try {
     final response = await http.delete(
       Uri.parse(url),
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'X-DESKTOP-APP-KEY': AppLink.desktopAppKey,
-      },
+      headers: AdminSession.headers(),
       body: jsonEncode(body),
     );
 

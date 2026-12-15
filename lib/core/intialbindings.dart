@@ -2,6 +2,7 @@ import 'package:softel_control/controller/subscription_controller.dart';
 import 'package:softel_control/controller/dashboard_controller.dart';
 import 'package:softel_control/controller/client_controller.dart';
 import 'package:softel_control/controller/application_controller.dart';
+import 'package:softel_control/controller/cloudflare_controller.dart';
 import 'package:softel_control/core/class/crud.dart';
 import 'package:softel_control/controller/auth_controller.dart';
 import 'package:get/get.dart';
@@ -19,5 +20,6 @@ class InitialBindings extends Bindings {
     Get.put<ClientController>(ClientController(), permanent: true);
     Get.put<ApplicationController>(ApplicationController(), permanent: true);
     Get.put<SubscriptionController>(SubscriptionController(), permanent: true);
+    Get.put<CloudflareController>(CloudflareController(), permanent: true);
   }
 }

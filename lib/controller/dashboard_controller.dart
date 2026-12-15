@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:softel_control/controller/client_controller.dart';
 import 'package:softel_control/controller/subscription_controller.dart';
 import 'package:softel_control/controller/application_controller.dart';
+import 'package:softel_control/controller/cloudflare_controller.dart';
 import 'package:softel_control/core/functions/auth_post.dart';
 import 'package:softel_control/data/model/license_model.dart';
 import 'package:softel_control/linkapi.dart';
@@ -297,8 +298,12 @@ class DashboardController extends GetxController {
           Get.find<ApplicationController>().loadApplications();
         }
         break;
-      case '/devices':
+      case '/tunnels':
         selectedIndex.value = 4;
+        if (Get.isRegistered<CloudflareController>()) {
+          final cf = Get.find<CloudflareController>();
+          if (cf.selected.value == null) cf.loadTunnels();
+        }
         break;
       case '/settings':
         selectedIndex.value = 5;

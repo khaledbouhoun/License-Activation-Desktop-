@@ -1,3 +1,5 @@
+import 'package:softel_control/view/cloudflare/tunnels_view.dart';
+import 'package:softel_control/controller/auth_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:get/get.dart';
@@ -88,6 +90,7 @@ class MainScreen extends GetView<DashboardController> {
                   _buildNavItem(icon: Icons.card_membership_outlined, label: 'Subscriptions', route: '/subscriptions'),
                   _buildNavItem(icon: Icons.people_outline, label: 'Clients', route: '/clients'),
                   _buildNavItem(icon: Icons.apps_outlined, label: 'Applications', route: '/applications'),
+                  _buildNavItem(icon: Icons.cloud_outlined, label: 'Cloudflare Tunnels', route: '/tunnels'),
 
                   // _buildNavItem(
                   //   icon: Icons.settings_outlined,
@@ -99,10 +102,15 @@ class MainScreen extends GetView<DashboardController> {
             ),
           ),
 
-          // User Profile
+          // Log out (forgets the admin key)
           Padding(
             padding: const EdgeInsets.all(16.0),
-            child: Container(
+            child: Tooltip(
+              message: 'Log out',
+              child: InkWell(
+                onTap: () => Get.find<AuthController>().logout(),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
               width: 48,
               height: 48,
               decoration: BoxDecoration(
@@ -110,7 +118,9 @@ class MainScreen extends GetView<DashboardController> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppTheme.primaryBlue.withValues(alpha: 0.3), width: 2),
               ),
-              child: const Icon(Icons.person_outline, color: AppTheme.primaryBlue),
+              child: const Icon(Icons.logout, color: AppTheme.primaryBlue),
+                ),
+              ),
             ),
           ).animate().fadeIn(delay: 400.ms),
         ],
@@ -198,6 +208,7 @@ class MainScreen extends GetView<DashboardController> {
       'Subscriptions',
       'Clients',
       'Applications',
+      'Cloudflare Tunnels',
       // 'Settings',
     ];
 
@@ -225,6 +236,8 @@ class MainScreen extends GetView<DashboardController> {
         return const ClientView();
       case 3:
         return const ApplicationView();
+      case 4:
+        return const TunnelsView();
       // case 5:
       //   return const SettingsView();
       default:

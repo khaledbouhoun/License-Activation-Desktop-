@@ -84,14 +84,28 @@ class LoginScreen extends GetView<AuthController> {
                               Obx(
                                 () => _buildTextField(
                                   controllerText: controller.passwordController,
-                                  label: 'Password',
-                                  icon: Icons.lock_outline,
+                                  label: 'Admin key',
+                                  icon: Icons.key_outlined,
                                   isPassword: true,
                                   obscureText: controller.hidePassword.value,
                                   onToggleVisibility: controller.showPassword,
                                   onFieldSubmitted: (v) => controller.login(),
                                 ),
                               ).animate().fadeIn(delay: 500.ms).moveX(begin: -20, end: 0),
+
+                              // Server answer (wrong key, no connection)
+                              Obx(
+                                () => controller.errorText.value.isEmpty
+                                    ? const SizedBox.shrink()
+                                    : Padding(
+                                        padding: const EdgeInsets.only(top: 12),
+                                        child: Text(
+                                          controller.errorText.value,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(color: AppTheme.errorRed),
+                                        ),
+                                      ),
+                              ),
 
                               // Obx(
                               //       () => _buildTextField(
@@ -180,12 +194,8 @@ class LoginScreen extends GetView<AuthController> {
       ),
       child: TextFormField(
         validator: (value) {
-          if (value == null || value.isEmpty) {
-            return 'Please enter your password';
-          }
-
-          if (value.toLowerCase() != "softel2026") {
-            return 'Incorrect password';
+          if (value == null || value.trim().isEmpty) {
+            return 'Please enter the admin key';
           }
           return null;
         },

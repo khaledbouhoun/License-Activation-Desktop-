@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:softel_control/controller/client_controller.dart';
+import 'package:softel_control/controller/cloudflare_controller.dart';
+import 'package:softel_control/controller/dashboard_controller.dart';
 import 'package:softel_control/core/constant/app_theme.dart';
 import 'package:softel_control/data/model/client_model.dart';
 import 'package:softel_control/view/client/add_edit_client_dialog.dart';
@@ -102,6 +104,17 @@ class ClientView extends GetView<ClientController> {
                           style: const TextStyle(color: AppTheme.textTertiary),
                         ),
                         const SizedBox(width: 16),
+                        IconButton(
+                          tooltip: 'Cloudflare tunnels',
+                          icon: const Icon(
+                            Icons.cloud_outlined,
+                            color: AppTheme.primaryBlue,
+                          ),
+                          onPressed: () {
+                            Get.find<CloudflareController>().clientFilter.value = client.id;
+                            Get.find<DashboardController>().changeNavigation('/tunnels');
+                          },
+                        ),
                         IconButton(
                           icon: const Icon(
                             Icons.edit,

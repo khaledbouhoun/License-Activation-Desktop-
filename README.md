@@ -23,6 +23,37 @@
 
 ---
 
+## 🔑 Logging in
+
+The app has no password built in. At start it asks for the **admin key**
+(the backend's `DESKTOP_APP_KEY`). The key is checked by the server
+(`GET /api/admin/ping`) and kept in memory only until you log out or close
+the app. If the key is changed on the server, log in again with the new one.
+
+Email sending needs the Gmail sender at build time (never commit it):
+
+```
+flutter build windows --release --dart-define=SMTP_USERNAME=... --dart-define=SMTP_PASSWORD=...
+```
+
+## ☁️ Cloudflare tunnels
+
+The **Cloudflare Tunnels** section (cloud icon in the sidebar, or the cloud
+button on a client) gives a client PC a public address without opening router
+ports:
+
+1. **New tunnel**: choose the client and a name.
+2. **Add hostname**: subdomain + domain, and the local service on the client
+   PC (e.g. `http://localhost:8080`). A tunnel can have many hostnames.
+3. **Get install command**: copy it, run it on the client PC in an
+   administrator Command Prompt. The status turns Healthy (it refreshes every
+   10 seconds while the tunnel is open).
+
+The Cloudflare API token stays on the server. See the backend's
+`docs/cloudflare.md` for the setup.
+
+---
+
 ## 🏗️ Architecture & Tech Stack
 
 This project follows a clean, modular architecture:
