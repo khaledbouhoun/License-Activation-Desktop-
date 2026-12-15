@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:softel_control/controller/client_controller.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
 import 'package:softel_control/data/model/client_model.dart';
-import 'package:softel_control/widget/textFeildForm.dart';
+import 'package:softel_control/widget/textfeildform.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 
 class AddEditClientDialog extends StatefulWidget {
   final ClientModel? client;
@@ -46,112 +46,72 @@ class _AddEditClientDialogState extends State<AddEditClientDialog> {
     addressController.text = editableClient.address;
   }
 
+  void _submit() {
+    if (formKey.currentState!.validate()) {
+      final updatedClient = editableClient.copyWith(
+        name: clientNameController.text,
+        email: emailController.text,
+        phone: phoneController.text,
+        address: addressController.text,
+      );
+
+      if (widget.client == null) {
+        controller.addClient(updatedClient);
+      } else {
+        controller.editClient(updatedClient);
+      }
+
+      Get.back();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      child: Container(
-        width: 500,
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceDark,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: AppTheme.borderColor.withValues(alpha: 0.3),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.5),
-              blurRadius: 20,
+    final isNew = widget.client == null;
+    return AppDialog(
+      title: isNew ? 'New client' : 'Edit client',
+      description: isNew ? 'Email and phone are used for activation emails and renewal reminders.' : null,
+      width: 520,
+      onSubmit: _submit,
+      actions: [
+        AppButton(label: 'Cancel', kind: ButtonKind.ghost, onPressed: () => Get.back()),
+        AppButton(label: isNew ? 'Add client' : 'Save changes', kind: ButtonKind.primary, onPressed: _submit),
+      ],
+      child: Form(
+        key: formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFieldFormWidget(
+              label: "Client name",
+              ctrl: clientNameController,
+              autofocus: true,
+              validator: (value) {
+                if (value!.isEmpty) {
+                  return 'Client name is required';
+                }
+                return null;
+              },
             ),
+            const SizedBox(height: Space.x5),
+            TextFieldFormWidget(label: "Email", ctrl: emailController, hint: 'name@example.com'),
+            const SizedBox(height: Space.x5),
+            TextFieldFormWidget(
+              label: "Phone (WhatsApp)",
+              ctrl: phoneController,
+              hint: 'Digits only, with country code',
+              validator: (value) {
+                if (value!.length > 15) {
+                  return 'Phone number must be less than 15 characters';
+                }
+                return null;
+              },
+              isNumeric: true,
+            ),
+            const SizedBox(height: Space.x5),
+            TextFieldFormWidget(label: "Address", ctrl: addressController),
           ],
-        ),
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.client == null ? 'Add Client' : 'Edit Client',
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 24),
-              TextFieldFormWidget(
-                label: "Client Name",
-                ctrl: clientNameController,
-                validator: (value) {
-                  if (value!.isEmpty) {
-                    return 'Client name is required';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 20),
-              TextFieldFormWidget(label: "Email", ctrl: emailController),
-              const SizedBox(height: 20),
-              TextFieldFormWidget(
-                label: "Phone ( WhatsApp )",
-                ctrl: phoneController,
-                validator: (value) {
-                  if (value!.length > 15) {
-                    return 'Phone number must be less than 15 characters';
-                  }
-                  return null;
-                },
-                isNumeric: true,
-              ),
-              const SizedBox(height: 20),
-              TextFieldFormWidget(label: "Address", ctrl: addressController),
-              const SizedBox(height: 32),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Get.back(),
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(color: AppTheme.textSecondary),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  ElevatedButton(
-                    onPressed: () {
-                      if (formKey.currentState!.validate()) {
-                        // ✅ Use copyWith instead of mutating directly
-                        final updatedClient = editableClient.copyWith(
-                          name: clientNameController.text,
-                          email: emailController.text,
-                          phone: phoneController.text,
-                          address: addressController.text,
-                        );
-
-                        if (widget.client == null) {
-                          controller.addClient(updatedClient);
-                        } else {
-                          controller.editClient(updatedClient);
-                        }
-
-                        Get.back();
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryBlue,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 12,
-                      ),
-                    ),
-                    child: Text(widget.client == null ? 'Add' : 'Save'),
-                  ),
-                ],
-              ),
-            ],
-          ),
         ),
       ),
     );

@@ -1,123 +1,140 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:intl/intl.dart';
 import 'package:softel_control/controller/application_controller.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
+import 'package:softel_control/data/model/application_model.dart';
 import 'package:softel_control/view/application/add_edit_application_dialog.dart';
+import 'package:softel_control/widget/ui/ui.dart';
+
+/// Search text of the applications page, kept while moving between pages.
+final RxString _query = ''.obs;
 
 class ApplicationView extends GetView<ApplicationController> {
   const ApplicationView({super.key});
 
+  void _openDialog(BuildContext context, [ApplicationModel? application]) =>
+      showDialog(context: context, builder: (_) => AddEditApplicationDialog(application: application));
+
   @override
   Widget build(BuildContext context) {
-    // Ensure the controller is initialized if not already found (optional if using bindings)
-    // Get.put(ApplicationController());
-
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Obx(() {
+      final q = _query.value.trim().toLowerCase();
+      final all = controller.applications;
+      final list = q.isEmpty ? all.toList() : all.where((a) => a.name.toLowerCase().contains(q)).toList();
+      return Column(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                "Applications",
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-              ElevatedButton.icon(
-                onPressed: () {
-                  showDialog(
-                    context: context,
-                    builder: (_) => const AddEditApplicationDialog(),
-                  );
-                },
-                icon: const Icon(Icons.add),
-                label: const Text("Add Application"),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryBlue,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
+          RefreshBar(active: controller.isLoading.value && all.isNotEmpty),
           Expanded(
-            child: Obx(() {
-              if (controller.isLoading.value) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (controller.applications.isEmpty) {
-                return const Center(
-                  child: Text(
-                    "No applications found",
-                    style: TextStyle(color: AppTheme.textSecondary),
+            child: PageScaffold(
+              header: PageHeader(
+                title: 'Applications',
+                subtitle: 'Apps that licences and subscriptions are sold for',
+                actions: [
+                  AppButton(
+                    label: 'New application',
+                    icon: Icons.add_rounded,
+                    kind: ButtonKind.primary,
+                    onPressed: () => _openDialog(context),
                   ),
-                );
-              }
-
-              return ListView.separated(
-                itemCount: controller.applications.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final application = controller.applications[index];
-                  return Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceLight.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: AppTheme.borderColor.withValues(alpha: 0.3),
+                ],
+              ),
+              toolbar: SearchField(
+                hint: 'Search applications',
+                initialValue: _query.value,
+                onChanged: (v) => _query.value = v,
+              ),
+              child: controller.isLoading.value && all.isEmpty
+                  ? const LoadingState(label: 'Loading applications…')
+                  : Align(
+                      alignment: Alignment.topLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 860),
+                        child: _table(context, list, all.isEmpty, q),
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          backgroundColor: AppTheme.primaryBlue,
-                          child: Text(
-                            application.name.isNotEmpty
-                                ? application.name[0].toUpperCase()
-                                : '?',
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  Widget _table(BuildContext context, List<ApplicationModel> list, bool none, String q) {
+    final c = context.colors;
+    final t = context.text;
+    return TableFrame(
+      minWidth: 520,
+      child: Column(
+        children: [
+          const TableHeaderRow(
+            cells: [
+              TCell(flex: 4, child: Text('Application')),
+              TCell(width: 140, child: Text('Added')),
+              TCell(width: 48, child: SizedBox()),
+            ],
+          ),
+          Expanded(
+            child: list.isEmpty
+                ? (none
+                      ? EmptyState(
+                          icon: Icons.widgets_outlined,
+                          title: 'No applications yet',
+                          message: 'Add the apps you sell so subscriptions can be created for them.',
+                          action: AppButton(
+                            label: 'New application',
+                            icon: Icons.add_rounded,
+                            kind: ButtonKind.primary,
+                            onPressed: () => _openDialog(context),
                           ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                application.name,
-                                style: const TextStyle(
-                                  color: AppTheme.textPrimary,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        IconButton(
-                          icon: const Icon(
-                            Icons.edit,
-                            color: AppTheme.textSecondary,
-                          ),
-                          onPressed: () {
-                            showDialog(
-                              context: context,
-                              builder: (_) => AddEditApplicationDialog(
-                                application: application,
-                              ),
-                            );
+                        )
+                      : EmptyState(icon: Icons.search_off_rounded, title: 'No application matches “$q”'))
+                : Scrollbar(
+                    child: ListView.builder(
+                      itemCount: list.length,
+                      itemBuilder: (context, index) {
+                        final application = list[index];
+                        return HoverRow(
+                          onTap: () => _openDialog(context, application),
+                          onContextMenu: (pos) async {
+                            final a = await showContextMenuAt<String>(context, pos, const [
+                              MenuAction('edit', 'Rename', Icons.edit_outlined),
+                            ]);
+                            if (a == 'edit' && context.mounted) _openDialog(context, application);
                           },
-                        ),
-                      ],
+                          cells: [
+                            TCell(
+                              flex: 4,
+                              child: Row(
+                                children: [
+                                  InitialsAvatar(name: application.name),
+                                  const SizedBox(width: Space.x3),
+                                  Expanded(
+                                    child: Text(application.name, style: t.bodyStrong, overflow: TextOverflow.ellipsis),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            TCell(
+                              width: 140,
+                              child: Text(
+                                DateFormat('dd MMM yyyy').format(application.createdAt),
+                                style: t.numeric.copyWith(color: c.textSecondary),
+                              ),
+                            ),
+                            TCell(
+                              width: 48,
+                              align: Alignment.centerRight,
+                              child: AppIconButton(
+                                icon: Icons.edit_outlined,
+                                tooltip: 'Rename',
+                                onPressed: () => _openDialog(context, application),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
-                  );
-                },
-              );
-            }),
+                  ),
           ),
         ],
       ),

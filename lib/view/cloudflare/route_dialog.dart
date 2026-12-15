@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:softel_control/controller/cloudflare_controller.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 import 'package:softel_control/core/functions/cloudflare_validators.dart';
 import 'package:softel_control/data/model/cloudflare_models.dart';
 
@@ -68,31 +68,62 @@ class _RouteDialogState extends State<RouteDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.route == null ? 'Add public hostname' : 'Edit public hostname'),
-      content: SizedBox(
-        width: 460,
-        child: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
+    final c = context.colors;
+    final t = context.text;
+    return AppDialog(
+      title: widget.route == null ? 'Add public hostname' : 'Edit public hostname',
+      description: 'Visitors of this address reach the service running on the client PC.',
+      width: 540,
+      onSubmit: _saving ? null : _submit,
+      actions: [
+        AppButton(
+          label: 'Cancel',
+          kind: ButtonKind.ghost,
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+        ),
+        AppButton(
+          label: widget.route == null ? 'Add hostname' : 'Save changes',
+          kind: ButtonKind.primary,
+          loading: _saving,
+          onPressed: _submit,
+        ),
+      ],
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: LabeledField(
+                    label: 'Subdomain',
+                    hint: 'e.g. shop',
                     child: TextFormField(
                       controller: _subdomain,
-                      decoration: const InputDecoration(labelText: 'Subdomain', helperText: 'e.g. shop'),
+                      autofocus: widget.route == null,
+                      style: t.mono,
                       validator: validateSubdomain,
                     ),
                   ),
-                  const Padding(padding: EdgeInsets.only(top: 20, left: 6, right: 6), child: Text('.')),
-                  Expanded(
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 30, left: Space.x2, right: Space.x2),
+                  child: Text('.', style: t.sectionTitle),
+                ),
+                Expanded(
+                  child: LabeledField(
+                    label: 'Domain',
                     child: Obx(
                       () => DropdownButtonFormField<String>(
+                        style: context.text.body,
+                        isDense: true,
                         initialValue: controller.zones.any((z) => z.id == _zoneId) ? _zoneId : null,
-                        decoration: const InputDecoration(labelText: 'Domain'),
+                        hint: Text(controller.zones.isEmpty ? 'Loading domains…' : 'Choose a domain'),
+                        isExpanded: true,
+                        borderRadius: Radii.mdAll,
                         items: [
                           for (final z in controller.zones) DropdownMenuItem(value: z.id, child: Text(z.name)),
                         ],
@@ -101,39 +132,40 @@ class _RouteDialogState extends State<RouteDialog> {
                       ),
                     ),
                   ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.x5),
+            LabeledField(
+              label: 'Local service on the client PC',
+              hint: 'e.g. http://localhost:8080',
+              child: TextFormField(controller: _service, style: t.mono, validator: validateServiceUrl),
+            ),
+            const SizedBox(height: Space.x5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: Space.x3, vertical: 10),
+              decoration: BoxDecoration(
+                color: c.accentSoft,
+                borderRadius: Radii.smAll,
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.public_rounded, size: 16, color: c.accent),
+                  const SizedBox(width: Space.x2),
+                  Text('Public address  ', style: t.bodySecondary),
+                  Expanded(
+                    child: Text(_preview, style: t.mono.copyWith(color: c.accent), overflow: TextOverflow.ellipsis),
+                  ),
                 ],
               ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _service,
-                decoration: const InputDecoration(
-                  labelText: 'Local service on the client PC',
-                  helperText: 'e.g. http://localhost:8080',
-                ),
-                validator: validateServiceUrl,
-              ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text('Public address: $_preview', style: const TextStyle(color: AppTheme.primaryBlue)),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, style: const TextStyle(color: AppTheme.errorRed)),
-              ],
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: Space.x4),
+              InlineAlert(message: _error!),
             ],
-          ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        ElevatedButton(
-          onPressed: _saving ? null : _submit,
-          child: _saving
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Save'),
-        ),
-      ],
     );
   }
 }

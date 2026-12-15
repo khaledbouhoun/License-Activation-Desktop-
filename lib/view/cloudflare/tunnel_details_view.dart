@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:softel_control/controller/cloudflare_controller.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
 import 'package:softel_control/data/model/cloudflare_models.dart';
 import 'package:softel_control/view/cloudflare/install_card.dart';
 import 'package:softel_control/view/cloudflare/route_dialog.dart';
 import 'package:softel_control/view/cloudflare/tunnel_status_chip.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 final _when = DateFormat('dd/MM/yyyy HH:mm:ss');
@@ -19,222 +19,268 @@ class TunnelDetailsView extends GetView<CloudflareController> {
     return Obx(() {
       final t = controller.selected.value;
       if (t == null) return const SizedBox.shrink();
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                IconButton(
+      final text = context.text;
+      return Column(
+        children: [
+          RefreshBar(active: controller.detailsLoading.value),
+          Expanded(
+            child: PageScaffold(
+              scrollable: true,
+              header: PageHeader(
+                leading: AppIconButton(
+                  icon: Icons.arrow_back_rounded,
                   tooltip: 'Back to tunnels',
                   onPressed: controller.closeDetails,
-                  icon: const Icon(Icons.arrow_back, color: AppTheme.textSecondary),
                 ),
-                const SizedBox(width: 8),
-                Text(t.name, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppTheme.textPrimary)),
-                const SizedBox(width: 16),
-                TunnelStatusChip(status: t.status),
-                if (controller.detailsLoading.value) ...[
-                  const SizedBox(width: 12),
-                  const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                title: t.name,
+                titleTrailing: TunnelStatusChip(status: t.status),
+                subtitleWidget: Text(
+                  t.statusCheckedAt == null
+                      ? 'Status refreshes every ${CloudflareController.statusRefreshEvery.inSeconds} s'
+                      : 'Status refreshes every ${CloudflareController.statusRefreshEvery.inSeconds} s. '
+                            'Last check ${_when.format(t.statusCheckedAt!)}',
+                  style: text.bodySecondary,
+                ),
+                actions: [
+                  AppIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'Refresh now',
+                    onPressed: controller.refreshDetails,
+                  ),
+                  AppButton(
+                    label: 'Delete tunnel',
+                    icon: Icons.delete_outline_rounded,
+                    kind: ButtonKind.dangerGhost,
+                    onPressed: () => _confirmDelete(t),
+                  ),
                 ],
-                const Spacer(),
-                IconButton(
-                  tooltip: 'Refresh now',
-                  onPressed: controller.refreshDetails,
-                  icon: const Icon(Icons.refresh, color: AppTheme.textSecondary),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1100),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (controller.detailsError.value.isNotEmpty) ...[
+                      InlineAlert(message: controller.detailsError.value),
+                      const SizedBox(height: Space.x4),
+                    ],
+                    Panel(
+                      title: 'Details',
+                      padding: const EdgeInsets.fromLTRB(Space.x5, Space.x2, Space.x5, Space.x4),
+                      child: Column(
+                        children: [
+                          KeyValueRow(label: 'Client', value: t.clientName),
+                          KeyValueRow(label: 'Application', value: t.applicationName ?? '—'),
+                          KeyValueRow(label: 'Tunnel ID', value: t.cfTunnelId, selectable: true, mono: true),
+                          KeyValueRow(label: 'Created', value: t.createdAt == null ? '—' : _when.format(t.createdAt!)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: Space.x4),
+                    _routes(context, t),
+                    const SizedBox(height: Space.x4),
+                    _connections(context, t),
+                    const SizedBox(height: Space.x4),
+                    InstallCard(
+                      info: controller.install.value,
+                      loading: controller.installLoading.value,
+                      showToken: controller.showToken.value,
+                      onLoad: controller.loadInstall,
+                      onToggleToken: () => controller.showToken.toggle(),
+                    ),
+                  ],
                 ),
-                TextButton.icon(
-                  onPressed: () => _confirmDelete(context, t),
-                  icon: const Icon(Icons.delete_outline, color: AppTheme.errorRed),
-                  label: const Text('Delete tunnel', style: TextStyle(color: AppTheme.errorRed)),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(left: 56),
-              child: Text(
-                'Status refreshes every ${CloudflareController.statusRefreshEvery.inSeconds} s'
-                '${t.statusCheckedAt == null ? '' : ' · last check ${_when.format(t.statusCheckedAt!)}'}',
-                style: const TextStyle(color: AppTheme.textTertiary, fontSize: 12),
               ),
             ),
-            if (controller.detailsError.value.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 56, top: 8),
-                child: Text(controller.detailsError.value, style: const TextStyle(color: AppTheme.errorRed)),
-              ),
-            const SizedBox(height: 24),
-            _section('Details', [
-              _kv('Client', t.clientName),
-              _kv('Application', t.applicationName ?? '—'),
-              _kv('Tunnel ID', t.cfTunnelId, selectable: true),
-              _kv('Created', t.createdAt == null ? '—' : _when.format(t.createdAt!)),
-            ]),
-            const SizedBox(height: 16),
-            _routes(context, t),
-            const SizedBox(height: 16),
-            _connections(t),
-            const SizedBox(height: 16),
-            InstallCard(
-              info: controller.install.value,
-              loading: controller.installLoading.value,
-              showToken: controller.showToken.value,
-              onLoad: controller.loadInstall,
-              onToggleToken: () => controller.showToken.toggle(),
-            ),
-          ],
-        ),
+          ),
+        ],
       );
     });
   }
 
   Widget _routes(BuildContext context, CloudflareTunnel t) {
-    return _section(
-      'Public hostnames',
-      [
-        if (t.routes.isEmpty)
-          const Text('No public hostname yet. Add one to publish a service of the client PC.',
-              style: TextStyle(color: AppTheme.textTertiary)),
-        for (final r in t.routes)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
+    final c = context.colors;
+    final text = context.text;
+    return Panel(
+      title: 'Public hostnames',
+      subtitle: 'Internet addresses that lead to a service on the client PC',
+      padding: const EdgeInsets.fromLTRB(Space.x2, Space.x3, Space.x2, Space.x2),
+      trailing: AppButton(
+        label: 'Add hostname',
+        icon: Icons.add_rounded,
+        onPressed: () => showDialog(context: context, builder: (_) => const RouteDialog()),
+      ),
+      child: t.routes.isEmpty
+          ? const EmptyState(
+              compact: true,
+              icon: Icons.public_rounded,
+              title: 'No public hostname yet',
+              message: 'Add one to publish a service of the client PC.',
+            )
+          : Column(
               children: [
-                const Icon(Icons.public, size: 18, color: AppTheme.primaryBlue),
-                const SizedBox(width: 8),
-                InkWell(
-                  onTap: () => launchUrl(Uri.parse(r.publicUrl)),
-                  child: Text(r.hostname, style: const TextStyle(color: AppTheme.primaryBlueLight)),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Icon(Icons.arrow_forward, size: 16, color: AppTheme.textTertiary),
-                ),
-                Expanded(child: Text(r.serviceUrl, style: const TextStyle(color: AppTheme.textSecondary))),
-                IconButton(
-                  tooltip: 'Edit',
-                  icon: const Icon(Icons.edit, size: 18, color: AppTheme.textSecondary),
-                  onPressed: () => showDialog(context: context, builder: (_) => RouteDialog(route: r)),
-                ),
-                IconButton(
-                  tooltip: 'Delete',
-                  icon: const Icon(Icons.delete_outline, size: 18, color: AppTheme.errorRed),
-                  onPressed: () => _confirmDeleteRoute(context, r),
-                ),
+                for (var i = 0; i < t.routes.length; i++)
+                  HoverRow(
+                    showDivider: i < t.routes.length - 1,
+                    minHeight: 44,
+                    onContextMenu: (pos) async {
+                      final r = t.routes[i];
+                      final a = await showContextMenuAt<String>(context, pos, const [
+                        MenuAction('open', 'Open in browser', Icons.open_in_new_rounded),
+                        MenuAction('edit', 'Edit', Icons.edit_outlined),
+                        MenuAction.divider,
+                        MenuAction('delete', 'Delete', Icons.delete_outline_rounded, danger: true),
+                      ]);
+                      if (!context.mounted) return;
+                      if (a == 'open') launchUrl(Uri.parse(r.publicUrl));
+                      if (a == 'edit') showDialog(context: context, builder: (_) => RouteDialog(route: r));
+                      if (a == 'delete') _confirmDeleteRoute(r);
+                    },
+                    cells: [
+                      TCell(
+                        flex: 3,
+                        child: Row(
+                          children: [
+                            Icon(Icons.public_rounded, size: 16, color: c.textTertiary),
+                            const SizedBox(width: Space.x2),
+                            Flexible(child: _Link(label: t.routes[i].hostname, url: t.routes[i].publicUrl)),
+                          ],
+                        ),
+                      ),
+                      TCell(
+                        width: 32,
+                        child: Icon(Icons.east_rounded, size: 14, color: c.textTertiary),
+                      ),
+                      TCell(
+                        flex: 3,
+                        child: Text(t.routes[i].serviceUrl, style: text.mono.copyWith(color: c.textSecondary)),
+                      ),
+                      TCell(
+                        width: 72,
+                        align: Alignment.centerRight,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AppIconButton(
+                              icon: Icons.edit_outlined,
+                              tooltip: 'Edit',
+                              onPressed: () =>
+                                  showDialog(context: context, builder: (_) => RouteDialog(route: t.routes[i])),
+                            ),
+                            AppIconButton(
+                              icon: Icons.delete_outline_rounded,
+                              tooltip: 'Delete',
+                              color: c.danger,
+                              onPressed: () => _confirmDeleteRoute(t.routes[i]),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
-          ),
-      ],
-      action: TextButton.icon(
-        onPressed: () => showDialog(context: context, builder: (_) => const RouteDialog()),
-        icon: const Icon(Icons.add),
-        label: const Text('Add hostname'),
-      ),
     );
   }
 
-  Widget _connections(CloudflareTunnel t) {
-    return _section('Connections', [
-      if (t.connections.isEmpty)
-        const Text('No PC connected. Install the tunnel on the client PC (below).',
-            style: TextStyle(color: AppTheme.textTertiary)),
-      for (final c in t.connections)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Text(
-            [
-              if (c.coloName != null) 'Data center ${c.coloName}',
-              if (c.originIp != null) 'IP ${c.originIp}',
-              if (c.clientVersion != null) 'cloudflared ${c.clientVersion}',
-              if (c.openedAt != null) 'since ${_when.format(c.openedAt!)}',
-            ].join('  ·  '),
-            style: const TextStyle(color: AppTheme.textSecondary),
-          ),
-        ),
-    ]);
-  }
-
-  Widget _section(String title, List<Widget> children, {Widget? action}) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            Text(title, style: const TextStyle(color: AppTheme.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
-            const Spacer(),
-            ?action,
-          ]),
-          const SizedBox(height: 12),
-          ...children,
-        ],
-      ),
+  Widget _connections(BuildContext context, CloudflareTunnel t) {
+    final c = context.colors;
+    final text = context.text;
+    return Panel(
+      title: 'Connections',
+      subtitle: 'Links between the client PC and Cloudflare',
+      padding: const EdgeInsets.fromLTRB(Space.x5, Space.x3, Space.x5, Space.x4),
+      child: t.connections.isEmpty
+          ? const InlineAlert(
+              tone: Tone.info,
+              message: 'No PC connected. Install the tunnel on the client PC (below).',
+            )
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.x2),
+                  child: DefaultTextStyle(
+                    style: text.label,
+                    child: const Row(
+                      children: [
+                        TCell(flex: 2, child: Text('Data center')),
+                        TCell(flex: 2, child: Text('IP address')),
+                        TCell(flex: 2, child: Text('cloudflared')),
+                        TCell(flex: 3, child: Text('Connected since')),
+                      ],
+                    ),
+                  ),
+                ),
+                Divider(color: c.border),
+                for (final conn in t.connections)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: Space.x2),
+                    child: Row(
+                      children: [
+                        TCell(flex: 2, child: Text(conn.coloName ?? '—', style: text.body)),
+                        TCell(flex: 2, child: Text(conn.originIp ?? '—', style: text.mono)),
+                        TCell(flex: 2, child: Text(conn.clientVersion ?? '—', style: text.numeric)),
+                        TCell(
+                          flex: 3,
+                          child: Text(
+                            conn.openedAt == null ? '—' : _when.format(conn.openedAt!),
+                            style: text.numeric.copyWith(color: c.textSecondary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 
-  Widget _kv(String k, String v, {bool selectable = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        children: [
-          SizedBox(width: 120, child: Text(k, style: const TextStyle(color: AppTheme.textTertiary))),
-          Expanded(
-            child: selectable
-                ? SelectableText(v, style: const TextStyle(color: AppTheme.textSecondary))
-                : Text(v, style: const TextStyle(color: AppTheme.textSecondary)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmDelete(BuildContext context, CloudflareTunnel t) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete tunnel ${t.name}?'),
-        content: Text(
+  void _confirmDelete(CloudflareTunnel t) {
+    showConfirmDialog(
+      title: 'Delete tunnel ${t.name}?',
+      message:
           'This deletes the tunnel in Cloudflare and its ${t.routes.length} public hostname(s). '
           'The client PC loses remote access. This cannot be undone.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              controller.deleteTunnel(t);
-            },
-            child: const Text('Delete', style: TextStyle(color: AppTheme.errorRed)),
-          ),
-        ],
-      ),
+      confirmLabel: 'Delete tunnel',
+      onConfirm: () => controller.deleteTunnel(t),
     );
   }
 
-  void _confirmDeleteRoute(BuildContext context, TunnelRoute r) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete ${r.hostname}?'),
-        content: const Text('The address stops working and its DNS record is removed.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              controller.deleteRoute(r);
-            },
-            child: const Text('Delete', style: TextStyle(color: AppTheme.errorRed)),
+  void _confirmDeleteRoute(TunnelRoute r) {
+    showConfirmDialog(
+      title: 'Delete ${r.hostname}?',
+      message: 'The address stops working and its DNS record is removed.',
+      confirmLabel: 'Delete hostname',
+      onConfirm: () => controller.deleteRoute(r),
+    );
+  }
+}
+
+/// Hostname that opens in the browser, underlined on hover.
+class _Link extends StatelessWidget {
+  const _Link({required this.label, required this.url});
+  final String label;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Tooltip(
+      message: 'Open $url',
+      child: Hoverable(
+        cursor: SystemMouseCursors.click,
+        builder: (context, hovered) => GestureDetector(
+          onTap: () => launchUrl(Uri.parse(url)),
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: context.text.bodyStrong.copyWith(
+              color: c.accent,
+              decoration: hovered ? TextDecoration.underline : null,
+              decorationColor: c.accent,
+            ),
           ),
-        ],
+        ),
       ),
     );
   }

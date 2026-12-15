@@ -3,13 +3,13 @@ import 'package:get/get.dart';
 import 'package:softel_control/controller/application_controller.dart';
 import 'package:softel_control/controller/client_controller.dart';
 import 'package:softel_control/controller/subscription_controller.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
 import 'package:softel_control/data/model/application_model.dart';
 import 'package:softel_control/data/model/client_model.dart';
 import 'package:softel_control/data/model/subscription_model.dart';
 import 'package:softel_control/widget/durationselector.dart';
 import 'package:softel_control/widget/text_area_form.dart';
 import 'package:softel_control/widget/textfeildform.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 
 class AddEditSubscriptionDialog extends StatefulWidget {
   const AddEditSubscriptionDialog({super.key});
@@ -58,143 +58,135 @@ class _AddEditSubscriptionDialogState extends State<AddEditSubscriptionDialog> {
     );
   }
 
+  void _submit() {
+    if (_formKey.currentState!.validate()) {
+      final subscription = editableSubscription!.copyWith(
+        clientId: selectedClient!.id,
+        applicationId: selectedApplication!.id,
+        maxDevices: int.tryParse(maxDevicesController.text) ?? 5,
+        duration: initialDurationMonths,
+        isActive: isActive,
+        typeApp: controller.selectedTypeApp.value,
+        note: noteController.text.isNotEmpty ? noteController.text : null,
+      );
+
+      controller.addSubscription(subscription);
+      Get.back();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      child: Container(
-        width: 500,
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceDark,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 20)],
-        ),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            spacing: 22,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Add Subscription',
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
-              ),
-              _buildClientDropdown(),
-              _buildApplicationDropdown(),
-              _buildTypeAppDropdown(),
-              TextFieldFormWidget(label: "Max Devices", ctrl: maxDevicesController, isNumeric: true),
-              TextAreaFormWidget(label: "Note", ctrl: noteController),
-              DurationSelector(
-                initialMonths: initialDurationMonths,
-                onChanged: (months) {
-                  initialDurationMonths = months;
-                },
-              ),
-
-              const SizedBox(height: 16),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Get.back(),
-                    child: const Text('Cancel', style: TextStyle(color: AppTheme.textSecondary)),
+    return AppDialog(
+      title: 'New subscription',
+      description: 'A licence key is generated for the client when you create it.',
+      width: 560,
+      onSubmit: _submit,
+      actions: [
+        AppButton(label: 'Cancel', kind: ButtonKind.ghost, onPressed: () => Get.back()),
+        AppButton(label: 'Create subscription', kind: ButtonKind.primary, onPressed: _submit),
+      ],
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _buildClientDropdown()),
+                const SizedBox(width: Space.x4),
+                Expanded(child: _buildApplicationDropdown()),
+              ],
+            ),
+            const SizedBox(height: Space.x5),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _buildTypeAppDropdown()),
+                const SizedBox(width: Space.x4),
+                Expanded(
+                  child: TextFieldFormWidget(
+                    label: "Max devices",
+                    ctrl: maxDevicesController,
+                    isNumeric: true,
+                    hint: 'Default 5',
                   ),
-                  const SizedBox(width: 16),
-                  ElevatedButton(
-                    onPressed: () {
-                      if (_formKey.currentState!.validate()) {
-                        final subscription = editableSubscription!.copyWith(
-                          clientId: selectedClient!.id,
-                          applicationId: selectedApplication!.id,
-                          maxDevices: int.tryParse(maxDevicesController.text) ?? 5,
-                          duration: initialDurationMonths,
-                          isActive: isActive,
-                          typeApp: controller.selectedTypeApp.value,
-                          note: noteController.text.isNotEmpty ? noteController.text : null,
-                        );
-
-                        controller.addSubscription(subscription);
-                        Get.back();
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryBlue,
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                    ),
-                    child: Text('Add'),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+            const SizedBox(height: Space.x5),
+            DurationSelector(
+              initialMonths: initialDurationMonths,
+              onChanged: (months) {
+                initialDurationMonths = months;
+              },
+            ),
+            const SizedBox(height: Space.x5),
+            TextAreaFormWidget(label: "Note", ctrl: noteController, optional: true, minLines: 2, maxLines: 4),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildClientDropdown() {
-    return DropdownButtonFormField<ClientModel>(
-      decoration: InputDecoration(
-        labelText: "Client",
-        labelStyle: const TextStyle(color: AppTheme.textSecondary),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-        ),
+    return LabeledField(
+      label: 'Client',
+      child: DropdownButtonFormField<ClientModel>(
+        style: context.text.body,
+        isDense: true,
+        hint: const Text('Choose a client'),
+        validator: (v) => v == null ? 'Choose a client' : null,
+        borderRadius: Radii.mdAll,
+        menuMaxHeight: 360,
+        isExpanded: true,
+        items: clientController.clients.map((client) {
+          return DropdownMenuItem(value: client, child: Text(client.name, overflow: TextOverflow.ellipsis));
+        }).toList(),
+        onChanged: (val) => setState(() => selectedClient = val!),
       ),
-      dropdownColor: AppTheme.surfaceLight,
-      style: const TextStyle(color: AppTheme.textPrimary),
-      items: clientController.clients.map((client) {
-        return DropdownMenuItem(value: client, child: Text(client.name));
-      }).toList(),
-      onChanged: (val) => setState(() => selectedClient = val!),
     );
   }
 
   Widget _buildApplicationDropdown() {
-    return DropdownButtonFormField<ApplicationModel>(
-      decoration: InputDecoration(
-        labelText: "Application",
-        labelStyle: const TextStyle(color: AppTheme.textSecondary),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-        ),
+    return LabeledField(
+      label: 'Application',
+      child: DropdownButtonFormField<ApplicationModel>(
+        style: context.text.body,
+        isDense: true,
+        hint: const Text('Choose an application'),
+        validator: (v) => v == null ? 'Choose an application' : null,
+        borderRadius: Radii.mdAll,
+        menuMaxHeight: 360,
+        isExpanded: true,
+        items: applicationController.applications.map((app) {
+          return DropdownMenuItem(value: app, child: Text(app.name, overflow: TextOverflow.ellipsis));
+        }).toList(),
+        onChanged: (val) => setState(() => selectedApplication = val!),
       ),
-      dropdownColor: AppTheme.surfaceLight,
-      style: const TextStyle(color: AppTheme.textPrimary),
-      items: applicationController.applications.map((app) {
-        return DropdownMenuItem(value: app, child: Text(app.name));
-      }).toList(),
-      onChanged: (val) => setState(() => selectedApplication = val!),
     );
   }
 
   Widget _buildTypeAppDropdown() {
-    return DropdownButtonFormField<int>(
-      initialValue: controller.selectedTypeApp.value,
-      decoration: InputDecoration(
-        labelText: "Type Application",
-        labelStyle: const TextStyle(color: AppTheme.textSecondary),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-        ),
+    return LabeledField(
+      label: 'Application type',
+      child: DropdownButtonFormField<int>(
+        style: context.text.body,
+        isDense: true,
+        initialValue: controller.selectedTypeApp.value,
+        borderRadius: Radii.mdAll,
+        isExpanded: true,
+        items: controller.typeAppList.map<DropdownMenuItem<int>>((app) {
+          return DropdownMenuItem<int>(value: app['id'] as int, child: Text(app['name'] as String));
+        }).toList(),
+        onChanged: (val) {
+          setState(() {
+            controller.selectedTypeApp.value = val!;
+          });
+        },
       ),
-      dropdownColor: AppTheme.surfaceLight,
-      style: const TextStyle(color: AppTheme.textPrimary),
-      items: controller.typeAppList.map<DropdownMenuItem<int>>((app) {
-        return DropdownMenuItem<int>(value: app['id'] as int, child: Text(app['name'] as String));
-      }).toList(),
-      onChanged: (val) {
-        setState(() {
-          controller.selectedTypeApp.value = val!;
-        });
-      },
     );
   }
 }

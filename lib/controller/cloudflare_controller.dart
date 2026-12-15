@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:softel_control/core/functions/auth_post.dart';
 import 'package:softel_control/data/model/cloudflare_models.dart';
 import 'package:softel_control/linkapi.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 
 /// Reads the error the server returned: {"error": "..."} for Cloudflare
 /// failures, {"message": "...", "errors": {...}} for validation (422).
@@ -64,10 +65,10 @@ class CloudflareController extends GetxController {
         final data = jsonDecode(response.body) as List;
         tunnels.value = data.map((e) => CloudflareTunnel.fromJson(Map<String, dynamic>.from(e))).toList();
       } else {
-        Get.snackbar('Tunnels', apiErrorMessage(response));
+        AppNotify.snackbar('Tunnels', apiErrorMessage(response));
       }
     } catch (e) {
-      Get.snackbar('Tunnels', 'Cannot load tunnels: $e');
+      AppNotify.snackbar('Tunnels', 'Cannot load tunnels: $e');
     } finally {
       isLoading.value = false;
     }
@@ -81,10 +82,10 @@ class CloudflareController extends GetxController {
         final data = jsonDecode(response.body) as List;
         zones.value = data.map((e) => CloudflareZone.fromJson(Map<String, dynamic>.from(e))).toList();
       } else {
-        Get.snackbar('Domains', apiErrorMessage(response));
+        AppNotify.snackbar('Domains', apiErrorMessage(response));
       }
     } catch (e) {
-      Get.snackbar('Domains', 'Cannot load domains: $e');
+      AppNotify.snackbar('Domains', 'Cannot load domains: $e');
     }
   }
 
@@ -156,10 +157,10 @@ class CloudflareController extends GetxController {
       if (response.statusCode == 200) {
         install.value = TunnelInstallInfo.fromJson(jsonDecode(response.body));
       } else {
-        Get.snackbar('Install', apiErrorMessage(response));
+        AppNotify.snackbar('Install', apiErrorMessage(response));
       }
     } catch (e) {
-      Get.snackbar('Install', 'Cannot reach the server: $e');
+      AppNotify.snackbar('Install', 'Cannot reach the server: $e');
     } finally {
       installLoading.value = false;
     }
@@ -171,12 +172,12 @@ class CloudflareController extends GetxController {
       if (response.statusCode == 200) {
         tunnels.removeWhere((t) => t.id == tunnel.id);
         if (selected.value?.id == tunnel.id) closeDetails();
-        Get.snackbar('Tunnel deleted', '${tunnel.name} was removed from Cloudflare');
+        AppNotify.snackbar('Tunnel deleted', '${tunnel.name} was removed from Cloudflare');
         return true;
       }
-      Get.snackbar('Delete failed', apiErrorMessage(response));
+      AppNotify.snackbar('Delete failed', apiErrorMessage(response));
     } catch (e) {
-      Get.snackbar('Delete failed', 'Cannot reach the server: $e');
+      AppNotify.snackbar('Delete failed', 'Cannot reach the server: $e');
     }
     return false;
   }
@@ -212,10 +213,10 @@ class CloudflareController extends GetxController {
       if (response.statusCode == 200) {
         await refreshDetails(quiet: true);
       } else {
-        Get.snackbar('Delete failed', apiErrorMessage(response));
+        AppNotify.snackbar('Delete failed', apiErrorMessage(response));
       }
     } catch (e) {
-      Get.snackbar('Delete failed', 'Cannot reach the server: $e');
+      AppNotify.snackbar('Delete failed', 'Cannot reach the server: $e');
     }
   }
 }

@@ -4,6 +4,7 @@ import 'package:softel_control/core/functions/auth_post.dart';
 import 'package:softel_control/data/model/license_model.dart';
 import 'package:softel_control/data/model/subscription_model.dart';
 import 'package:softel_control/linkapi.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 
 class LicenseController extends GetxController {
   late SubscriptionModel subscription;
@@ -18,7 +19,7 @@ class LicenseController extends GetxController {
       loadLicenses();
     } else {
       Get.back();
-      Get.snackbar("Error", "No subscription selected");
+      AppNotify.snackbar("Error", "No subscription selected");
     }
   }
 
@@ -45,7 +46,7 @@ class LicenseController extends GetxController {
             .map((json) => LicenseModel.fromJson(json))
             .toList();
       } else {
-        Get.snackbar(
+        AppNotify.snackbar(
           'Error',
           'Failed to load licenses: ${response.statusCode}',
           snackPosition: SnackPosition.BOTTOM,
@@ -53,7 +54,7 @@ class LicenseController extends GetxController {
       }
     } catch (e) {
       print("Error loading licenses: $e");
-      Get.snackbar(
+      AppNotify.snackbar(
         'Error',
         'Exception loading licenses: $e',
         snackPosition: SnackPosition.BOTTOM,
@@ -69,21 +70,21 @@ class LicenseController extends GetxController {
       var response = await authDelete("${AppLink.licenses}/${license.id}", {});
 
       if (response.statusCode == 200) {
-        Get.snackbar(
+        AppNotify.snackbar(
           'Success',
           'License Removed successfully',
           snackPosition: SnackPosition.BOTTOM,
         );
         await loadLicenses();
       } else {
-        Get.snackbar(
+        AppNotify.snackbar(
           'Error',
           'Failed to Remove: ${response.body}',
           snackPosition: SnackPosition.BOTTOM,
         );
       }
     } catch (e) {
-      Get.snackbar(
+      AppNotify.snackbar(
         'Error',
         'Exception revoking license: $e',
         snackPosition: SnackPosition.BOTTOM,

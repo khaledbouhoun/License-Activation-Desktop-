@@ -1,11 +1,12 @@
 import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:get/get.dart';
 import 'package:softel_control/controller/dashboard_controller.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
+import 'package:softel_control/controller/subscription_controller.dart';
 import 'package:softel_control/view/subscription/add_subscription_dialog.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 
 class DashboardView extends GetView<DashboardController> {
   const DashboardView({super.key});
@@ -13,1019 +14,577 @@ class DashboardView extends GetView<DashboardController> {
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      if (controller.isLoading.value || controller.isRefreshing.value) {
-        return const Center(
-          child: CircularProgressIndicator(color: AppTheme.primaryBlue),
-        );
+      if (controller.isLoading.value) {
+        return const LoadingState(label: 'Loading the overview…');
       }
 
-      return RefreshIndicator(
-        onRefresh: controller.refreshDashboard,
-        color: AppTheme.primaryBlue,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildWelcomeHeader(),
-              const SizedBox(height: 28),
-              _buildQuickActions(),
-              const SizedBox(height: 30),
-              _buildKpiRow(),
-              const SizedBox(height: 28),
-              _buildChartsRow(),
-              const SizedBox(height: 28),
-              _buildBottomRow(),
-              const SizedBox(height: 28),
-            ],
+      return Column(
+        children: [
+          RefreshBar(active: controller.isRefreshing.value),
+          Expanded(
+            child: PageScaffold(
+              scrollable: true,
+              header: PageHeader(
+                title: 'Dashboard',
+                subtitle: 'Licences, subscriptions and clients at a glance',
+                actions: [
+                  AppIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'Refresh',
+                    onPressed: controller.isRefreshing.value ? null : controller.refreshDashboard,
+                  ),
+                  AppButton(
+                    label: 'Clients',
+                    icon: Icons.people_alt_outlined,
+                    onPressed: () => controller.changeNavigation('/clients'),
+                  ),
+                  AppButton(
+                    label: 'Applications',
+                    icon: Icons.widgets_outlined,
+                    onPressed: () => controller.changeNavigation('/applications'),
+                  ),
+                  AppButton(
+                    label: 'New subscription',
+                    icon: Icons.add_rounded,
+                    kind: ButtonKind.primary,
+                    onPressed: () => Get.dialog(const AddEditSubscriptionDialog()),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _summaryStrip(context),
+                  const SizedBox(height: Space.x4),
+                  _twoUp(
+                    left: _monthlySubscriptions(context),
+                    right: _statusDistribution(context),
+                    leftFlex: 3,
+                    rightFlex: 2,
+                  ),
+                  const SizedBox(height: Space.x4),
+                  _twoUp(
+                    left: _byApplication(context),
+                    right: _monthlyActivations(context),
+                    leftFlex: 2,
+                    rightFlex: 3,
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
+        ],
       );
     });
   }
 
-  // ─── HEADER ─────────────────────────────────────────────────────────────────
-
-  Widget _buildWelcomeHeader() {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  /// Two panels side by side, stacked when the window is narrow.
+  Widget _twoUp({required Widget left, required Widget right, required int leftFlex, required int rightFlex}) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < 900) {
+          return Column(children: [left, const SizedBox(height: Space.x4), right]);
+        }
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Dashboard',
-                style: const TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary,
-                ),
-              ).animate().fadeIn(duration: 600.ms).slideX(begin: -0.2, end: 0),
-              const SizedBox(height: 6),
-              Text(
-                    'Live overview of your license & subscription system',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: AppTheme.textSecondary,
-                    ),
-                  )
-                  .animate()
-                  .fadeIn(delay: 200.ms, duration: 600.ms)
-                  .slideX(begin: -0.2, end: 0),
+              Expanded(flex: leftFlex, child: left),
+              const SizedBox(width: Space.x4),
+              Expanded(flex: rightFlex, child: right),
             ],
           ),
-        ),
-        // Refresh button
-        _glowButton(
-          icon: Icons.refresh_rounded,
-          label: 'Refresh',
-          gradient: AppTheme.primaryGradient,
-          onTap: controller.refreshDashboard,
-        ).animate().fadeIn(delay: 300.ms),
-      ],
+        );
+      },
     );
   }
 
-  Widget _glowButton({
-    required IconData icon,
-    required String label,
-    required Gradient gradient,
-    required VoidCallback onTap,
-  }) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          decoration: BoxDecoration(
-            gradient: gradient,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: AppTheme.glowShadow,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+  // ─── Summary ────────────────────────────────────────────────────────────────
+
+  void _openSubscriptions(String status) {
+    if (Get.isRegistered<SubscriptionController>()) {
+      Get.find<SubscriptionController>().changeFilterStatus(status);
+    }
+    controller.changeNavigation('/subscriptions');
+  }
+
+  Widget _summaryStrip(BuildContext context) {
+    final c = context.colors;
+    final stats = [
+      _Stat(
+        label: 'Active licences',
+        value: controller.totalActiveLicenses.value.toString(),
+        note: '+${controller.newActivations.value} this month',
+        tone: Tone.success,
+        onTap: () => _openSubscriptions('current'),
+        tooltip: 'Open current subscriptions',
+      ),
+      _Stat(
+        label: 'Expiring soon',
+        value: controller.nearExpiryLicenses.value.toString(),
+        note: 'Within 30 days',
+        tone: Tone.warning,
+        onTap: () => _openSubscriptions('warning'),
+        tooltip: 'Open subscriptions that expire soon',
+      ),
+      _Stat(
+        label: 'Expired',
+        value: controller.expiredSubscriptions.value.toString(),
+        note: 'Need renewal',
+        tone: Tone.danger,
+        onTap: () => _openSubscriptions('expired'),
+        tooltip: 'Open expired subscriptions',
+      ),
+      _Stat(
+        label: 'Clients',
+        value: controller.totalClients.value.toString(),
+        note: '${controller.totalApplications.value} applications',
+        tone: Tone.neutral,
+        onTap: () => controller.changeNavigation('/clients'),
+        tooltip: 'Open clients',
+      ),
+      _Stat(
+        label: 'Renewal rate',
+        value: '${controller.renewalRate.value.toStringAsFixed(1)}%',
+        note: 'Active out of all subscriptions',
+        tone: controller.renewalRate.value >= 70 ? Tone.success : Tone.warning,
+      ),
+    ];
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: Radii.mdAll,
+        border: Border.all(color: c.border),
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final perRow = box.maxWidth >= 1000 ? 5 : (box.maxWidth >= 640 ? 3 : 2);
+          final width = box.maxWidth / perRow;
+          return Wrap(
             children: [
-              Icon(icon, color: Colors.white, size: 18),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+              for (var i = 0; i < stats.length; i++)
+                SizedBox(
+                  width: width,
+                  child: _StatCell(
+                    stat: stats[i],
+                    showRightBorder: (i + 1) % perRow != 0 && i != stats.length - 1,
+                    showBottomBorder: i < stats.length - (stats.length % perRow == 0 ? perRow : stats.length % perRow),
+                  ),
                 ),
-              ),
             ],
-          ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ─── Charts ─────────────────────────────────────────────────────────────────
+
+  Widget _monthlySubscriptions(BuildContext context) {
+    final c = context.colors;
+    return Panel(
+      title: 'New subscriptions',
+      subtitle: 'Last 7 months',
+      padding: const EdgeInsets.fromLTRB(Space.x3, Space.x4, Space.x5, Space.x4),
+      child: SizedBox(
+        height: 230,
+        child: _lineChart(
+          context,
+          data: controller.monthlyActivations,
+          labels: controller.last7MonthLabels,
+          color: c.accent,
+          unit: 'subscriptions',
         ),
       ),
     );
   }
 
-  // ─── KPI CARDS ROW ───────────────────────────────────────────────────────────
-
-  Widget _buildKpiRow() {
-    return Obx(() {
-      final kpis = [
-        _KpiData(
-          title: 'Active Licenses',
-          value: controller.totalActiveLicenses.value.toString(),
-          sub: '+${controller.newActivations.value} this month',
-          trendUp: true,
-          icon: Icons.verified_rounded,
-          gradient: AppTheme.primaryGradient,
-          glow: AppTheme.glowShadow,
-          delay: 0,
+  Widget _monthlyActivations(BuildContext context) {
+    final c = context.colors;
+    return Panel(
+      title: 'Licence activations',
+      subtitle: 'Devices activated per month, last 7 months',
+      padding: const EdgeInsets.fromLTRB(Space.x3, Space.x4, Space.x5, Space.x4),
+      child: SizedBox(
+        height: 220,
+        child: _lineChart(
+          context,
+          data: controller.monthlyActivationslicenses,
+          labels: controller.last7MonthLabels,
+          color: c.success,
+          unit: 'activations',
         ),
-        _KpiData(
-          title: 'Near Expiry',
-          value: controller.nearExpiryLicenses.value.toString(),
-          sub: 'Expiring within 30 days',
-          trendUp: false,
-          icon: Icons.warning_amber_rounded,
-          gradient: const LinearGradient(
-            colors: [Color(0xFFFFB800), Color(0xFFFF8000)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          glow: [
-            BoxShadow(
-              color: AppTheme.warningOrange.withValues(alpha: 0.35),
-              blurRadius: 18,
-              spreadRadius: 1,
-            ),
-          ],
-          delay: 80,
-        ),
-        _KpiData(
-          title: 'Expired',
-          value: controller.expiredSubscriptions.value.toString(),
-          sub: 'Requires action',
-          trendUp: false,
-          icon: Icons.cancel_outlined,
-          gradient: AppTheme.redGradient,
-          glow: AppTheme.redGlowShadow,
-          delay: 160,
-        ),
-        _KpiData(
-          title: 'Total Clients',
-          value: controller.totalClients.value.toString(),
-          sub: '${controller.totalApplications.value} applications',
-          trendUp: true,
-          icon: Icons.people_alt_outlined,
-          gradient: const LinearGradient(
-            colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          glow: [
-            BoxShadow(
-              color: const Color(0xFF8B5CF6).withValues(alpha: 0.35),
-              blurRadius: 18,
-              spreadRadius: 1,
-            ),
-          ],
-          delay: 240,
-        ),
-        _KpiData(
-          title: 'Renewal Rate',
-          value: '${controller.renewalRate.value.toStringAsFixed(1)}%',
-          sub: 'Active / Total ratio',
-          trendUp: controller.renewalRate.value >= 70,
-          icon: Icons.autorenew_rounded,
-          gradient: AppTheme.accentGradient,
-          glow: AppTheme.greenGlowShadow,
-          delay: 320,
-        ),
-      ];
-
-      return Wrap(
-        spacing: 18,
-        runSpacing: 18,
-        children: kpis.map((k) => _buildKpiCard(k)).toList(),
-      );
-    });
+      ),
+    );
   }
 
-  Widget _buildKpiCard(_KpiData k) {
-    return Container(
-          width: 300,
-          height: 170,
-          decoration: BoxDecoration(
-            color: AppTheme.cardBackground,
-            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-            border: Border.all(
-              color: AppTheme.borderColor.withValues(alpha: 0.3),
-            ),
-            boxShadow: AppTheme.cardShadow,
-          ),
-          child: Stack(
-            children: [
-              // Decorative blob
-              Positioned(
-                right: -18,
-                top: -18,
-                child: Container(
-                  width: 90,
-                  height: 90,
-                  decoration: BoxDecoration(
-                    gradient: k.gradient,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: (k.gradient as LinearGradient).colors.first
-                            .withValues(alpha: 0.15),
-                        blurRadius: 32,
-                        spreadRadius: 8,
-                      ),
-                    ],
-                  ),
-                ).animate().scale(delay: k.delay.ms, duration: 700.ms),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        gradient: k.gradient,
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: k.glow,
-                      ),
-                      child: Icon(k.icon, color: Colors.white, size: 22),
-                    ).animate().scale(delay: (k.delay + 80).ms),
-                    const Spacer(),
-                    Text(
-                      k.title,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
+  Widget _lineChart(
+    BuildContext context, {
+    required List<double> data,
+    required List<String> labels,
+    required Color color,
+    required String unit,
+  }) {
+    final c = context.colors;
+    final t = context.text;
+    if (data.isEmpty || data.every((v) => v == 0)) {
+      return const EmptyState(compact: true, icon: Icons.show_chart_rounded, title: 'No data for this period yet');
+    }
+    final maxY = math.max(4.0, (data.reduce(math.max) * 1.25).ceilToDouble());
+    final axis = t.caption.copyWith(fontFeatures: Fonts.tabular);
+
+    return LineChart(
+      LineChartData(
+        minX: 0,
+        maxX: (data.length - 1).toDouble(),
+        minY: 0,
+        maxY: maxY,
+        gridData: FlGridData(
+          show: true,
+          drawVerticalLine: false,
+          horizontalInterval: (maxY / 4).clamp(1, double.infinity),
+          getDrawingHorizontalLine: (_) => FlLine(color: c.chartGrid, strokeWidth: 1),
+        ),
+        borderData: FlBorderData(show: false),
+        titlesData: FlTitlesData(
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 34,
+              interval: (maxY / 4).clamp(1, double.infinity),
+              getTitlesWidget: (val, meta) => val == meta.max
+                  ? const SizedBox()
+                  : Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text(val.toInt().toString(), style: axis, textAlign: TextAlign.right),
                     ),
-                    const SizedBox(height: 5),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 26,
+              interval: 1,
+              getTitlesWidget: (val, _) {
+                final idx = val.toInt();
+                if (idx < 0 || idx >= labels.length || val != idx.toDouble()) return const SizedBox();
+                return Padding(padding: const EdgeInsets.only(top: 8), child: Text(labels[idx], style: axis));
+              },
+            ),
+          ),
+          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+        ),
+        lineTouchData: LineTouchData(
+          getTouchedSpotIndicator: (bar, spots) => [
+            for (final _ in spots)
+              TouchedSpotIndicatorData(
+                FlLine(color: c.borderStrong, strokeWidth: 1, dashArray: [3, 3]),
+                FlDotData(
+                  getDotPainter: (spot, pct, bar, idx) =>
+                      FlDotCirclePainter(radius: 4, color: color, strokeWidth: 2, strokeColor: c.surface),
+                ),
+              ),
+          ],
+          touchTooltipData: LineTouchTooltipData(
+            getTooltipColor: (_) => c.tooltip,
+            tooltipBorderRadius: BorderRadius.circular(Radii.xs),
+            tooltipPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            getTooltipItems: (spots) => [
+              for (final s in spots)
+                LineTooltipItem(
+                  '${labels[s.x.toInt()]}: ${s.y.toInt()} $unit',
+                  t.caption.copyWith(color: c.tooltipText, fontWeight: FontWeight.w500),
+                ),
+            ],
+          ),
+        ),
+        lineBarsData: [
+          LineChartBarData(
+            spots: List.generate(data.length, (i) => FlSpot(i.toDouble(), data[i])),
+            isCurved: true,
+            curveSmoothness: 0.25,
+            preventCurveOverShooting: true,
+            color: color,
+            barWidth: 2,
+            dotData: FlDotData(
+              getDotPainter: (spot, pct, bar, idx) =>
+                  FlDotCirclePainter(radius: 2.5, color: color, strokeWidth: 0, strokeColor: color),
+            ),
+            belowBarData: BarAreaData(
+              show: true,
+              gradient: LinearGradient(
+                colors: [color.withValues(alpha: 0.16), color.withValues(alpha: 0)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+            ),
+          ),
+        ],
+      ),
+      duration: Motion.slow,
+    );
+  }
+
+  /// Share of current / warning / expired as one stacked bar with a legend.
+  Widget _statusDistribution(BuildContext context) {
+    final c = context.colors;
+    final t = context.text;
+    final current = controller.statusCurrent.value;
+    final warning = controller.statusWarning.value;
+    final expired = controller.statusExpired.value;
+    final total = current + warning + expired;
+
+    final parts = [
+      ('Current', current, Tone.success, 'current'),
+      ('Expiring soon', warning, Tone.warning, 'warning'),
+      ('Expired', expired, Tone.danger, 'expired'),
+    ];
+
+    return Panel(
+      title: 'Subscription status',
+      subtitle: total == 0 ? 'No subscriptions yet' : '$total subscriptions in total',
+      child: total == 0
+          ? const SizedBox(
+              height: 200,
+              child: EmptyState(compact: true, icon: Icons.donut_large_rounded, title: 'Nothing to show yet'),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: Space.x2),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(Radii.xs),
+                  child: SizedBox(
+                    height: 10,
+                    child: Row(
                       children: [
-                        Text(
-                              k.value,
-                              style: const TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.textPrimary,
-                              ),
-                            )
-                            .animate()
-                            .fadeIn(delay: (k.delay + 180).ms)
-                            .slideX(begin: -0.2, end: 0),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            k.sub,
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: k.trendUp
-                                  ? AppTheme.accentGreen
-                                  : AppTheme.warningOrange,
+                        for (final p in parts.where((p) => p.$2 > 0))
+                          Expanded(
+                            flex: p.$2,
+                            child: Container(
+                              margin: EdgeInsets.only(right: p == parts.lastWhere((q) => q.$2 > 0) ? 0 : 2),
+                              color: c.toneColor(p.$3),
                             ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        )
-        .animate()
-        .fadeIn(delay: k.delay.ms, duration: 600.ms)
-        .slideY(begin: 0.25, end: 0);
-  }
-
-  // ─── CHARTS ROW ──────────────────────────────────────────────────────────────
-
-  Widget _buildChartsRow() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Line chart – 7-month trend
-        Expanded(flex: 3, child: _buildLineChartCard()),
-        const SizedBox(width: 20),
-        // Pie chart – subscription status
-        Expanded(flex: 2, child: _buildPieChartCard()),
-      ],
-    );
-  }
-
-  Widget _buildLineChartCard() {
-    return _chartCard(
-      title: 'Monthly Subscriptions',
-      subtitle: 'Last 7 months',
-      accentColor: AppTheme.primaryBlue,
-      delay: 100,
-      height: 320,
-      child: Obx(() {
-        final data = controller.monthlyActivations;
-        if (data.isEmpty) return const SizedBox();
-        final labels = controller.last7MonthLabels;
-        final maxY = (data.reduce(math.max) * 1.3).ceilToDouble();
-
-        return LineChart(
-          LineChartData(
-            minX: 0,
-            maxX: 6,
-            minY: 0,
-            maxY: maxY,
-            gridData: FlGridData(
-              show: true,
-              drawVerticalLine: false,
-              horizontalInterval: (maxY / 4).clamp(1, double.infinity),
-              getDrawingHorizontalLine: (_) =>
-                  const FlLine(color: Color(0xFF2D3748), strokeWidth: 1),
-            ),
-            borderData: FlBorderData(show: false),
-            titlesData: FlTitlesData(
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 36,
-                  getTitlesWidget: (val, _) => Text(
-                    val.toInt().toString(),
-                    style: const TextStyle(
-                      color: AppTheme.textTertiary,
-                      fontSize: 11,
-                    ),
                   ),
                 ),
-              ),
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  getTitlesWidget: (val, _) {
-                    final idx = val.toInt();
-                    if (idx < 0 || idx >= labels.length) {
-                      return const SizedBox();
-                    }
-                    return Text(
-                      labels[idx],
-                      style: const TextStyle(
-                        color: AppTheme.textTertiary,
-                        fontSize: 11,
-                      ),
-                    );
-                  },
-                ),
-              ),
-              topTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-              rightTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-            ),
-            lineTouchData: LineTouchData(
-              touchTooltipData: LineTouchTooltipData(
-                getTooltipColor: (_) => AppTheme.surfaceLight,
-                getTooltipItems: (spots) => spots
-                    .map(
-                      (s) => LineTooltipItem(
-                        '${s.y.toInt()} subs',
-                        const TextStyle(
-                          color: AppTheme.primaryBlue,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
+                const SizedBox(height: Space.x5),
+                for (final p in parts)
+                  Hoverable(
+                    cursor: SystemMouseCursors.click,
+                    builder: (context, hovered) => GestureDetector(
+                      onTap: () => _openSubscriptions(p.$4),
+                      child: AnimatedContainer(
+                        duration: hoverDuration,
+                        padding: const EdgeInsets.symmetric(horizontal: Space.x2, vertical: 9),
+                        decoration: BoxDecoration(
+                          color: hovered ? c.hover : Colors.transparent,
+                          borderRadius: Radii.smAll,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(color: c.toneColor(p.$3), shape: BoxShape.circle),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(p.$1, style: t.body)),
+                            Text('${p.$2}', style: t.bodyStrong.copyWith(fontFeatures: Fonts.tabular)),
+                            SizedBox(
+                              width: 56,
+                              child: Text(
+                                '${((p.$2 / total) * 100).toStringAsFixed(0)}%',
+                                textAlign: TextAlign.right,
+                                style: t.bodySecondary.copyWith(fontFeatures: Fonts.tabular),
+                              ),
+                            ),
+                            const SizedBox(width: Space.x1),
+                            Icon(Icons.chevron_right_rounded, size: 16, color: hovered ? c.textSecondary : Colors.transparent),
+                          ],
                         ),
                       ),
-                    )
-                    .toList(),
-              ),
-            ),
-            lineBarsData: [
-              LineChartBarData(
-                spots: List.generate(
-                  data.length,
-                  (i) => FlSpot(i.toDouble(), data[i]),
-                ),
-                isCurved: true,
-                curveSmoothness: 0.35,
-                color: AppTheme.primaryBlue,
-                barWidth: 3,
-                dotData: FlDotData(
-                  show: true,
-                  getDotPainter: (spot, pct, bar, idx) => FlDotCirclePainter(
-                    radius: 4,
-                    color: AppTheme.primaryBlue,
-                    strokeWidth: 2,
-                    strokeColor: AppTheme.cardBackground,
-                  ),
-                ),
-                belowBarData: BarAreaData(
-                  show: true,
-                  gradient: LinearGradient(
-                    colors: [
-                      AppTheme.primaryBlue.withValues(alpha: 0.25),
-                      AppTheme.primaryBlue.withValues(alpha: 0.0),
-                    ],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          duration: const Duration(milliseconds: 800),
-        );
-      }),
-    );
-  }
-
-  Widget _buildPieChartCard() {
-    return _chartCard(
-      title: 'Status Distribution',
-      subtitle: 'All subscriptions',
-      accentColor: AppTheme.accentGreen,
-      delay: 200,
-      height: 320,
-      child: Obx(() {
-        final current = controller.statusCurrent.value;
-        final warning = controller.statusWarning.value;
-        final expired = controller.statusExpired.value;
-        final total = (current + warning + expired).toDouble();
-        if (total == 0) return const SizedBox();
-
-        return Row(
-          children: [
-            Expanded(
-              child: PieChart(
-                PieChartData(
-                  sectionsSpace: 3,
-                  centerSpaceRadius: 50,
-                  pieTouchData: PieTouchData(
-                    touchCallback: (event, response) {},
-                  ),
-                  sections: [
-                    PieChartSectionData(
-                      value: current.toDouble(),
-                      color: AppTheme.accentGreen,
-                      radius: 55,
-                      title: '${((current / total) * 100).toStringAsFixed(0)}%',
-                      titleStyle: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
                     ),
-                    PieChartSectionData(
-                      value: warning.toDouble(),
-                      color: AppTheme.warningOrange,
-                      radius: 48,
-                      title: '${((warning / total) * 100).toStringAsFixed(0)}%',
-                      titleStyle: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    PieChartSectionData(
-                      value: expired.toDouble(),
-                      color: AppTheme.errorRed,
-                      radius: 48,
-                      title: '${((expired / total) * 100).toStringAsFixed(0)}%',
-                      titleStyle: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                duration: const Duration(milliseconds: 700),
-                curve: Curves.easeInOut,
-              ),
-            ),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _legend('Active', AppTheme.accentGreen, current),
-                const SizedBox(height: 12),
-                _legend('Warning', AppTheme.warningOrange, warning),
-                const SizedBox(height: 12),
-                _legend('Expired', AppTheme.errorRed, expired),
+                  ),
               ],
             ),
-          ],
-        );
-      }),
     );
   }
 
-  Widget _legend(String label, Color color, int count) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(3),
-            boxShadow: [
-              BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 6),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 12,
-              ),
-            ),
-            Text(
-              count.toString(),
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
+  Widget _byApplication(BuildContext context) {
+    final c = context.colors;
+    final t = context.text;
+    final counts = controller.appSubscriptionCounts;
+    final names = controller.appNames;
 
-  // ─── BOTTOM ROW ──────────────────────────────────────────────────────────────
-
-  Widget _buildBottomRow() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(flex: 2, child: _buildBarChartCard()),
-        const SizedBox(width: 20),
-        Expanded(flex: 3, child: _buildMonthlyTrendCard()),
-      ],
-    );
-  }
-
-  Widget _buildBarChartCard() {
-    return _chartCard(
-      title: 'Subscriptions by App',
+    return Panel(
+      title: 'Subscriptions by application',
       subtitle: 'Top applications',
-      accentColor: const Color(0xFF8B5CF6),
-      delay: 300,
-      height: 300,
-      child: Obx(() {
-        final counts = controller.appSubscriptionCounts;
-        final names = controller.appNames;
-        if (counts.isEmpty) return const SizedBox();
-        final maxY = (counts.reduce(math.max) * 1.35).ceilToDouble();
-
-        return BarChart(
-          BarChartData(
-            maxY: maxY,
-            minY: 0,
-            gridData: FlGridData(
-              show: true,
-              drawVerticalLine: false,
-              horizontalInterval: (maxY / 4).clamp(1, double.infinity),
-              getDrawingHorizontalLine: (_) =>
-                  const FlLine(color: Color(0xFF2D3748), strokeWidth: 1),
-            ),
-            borderData: FlBorderData(show: false),
-            titlesData: FlTitlesData(
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  getTitlesWidget: (val, _) {
-                    final idx = val.toInt();
-                    if (idx < 0 || idx >= names.length) {
-                      return const SizedBox();
-                    }
-                    final name = names[idx];
-
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        maxLines: 2,
-                        name,
-                        style: const TextStyle(
-                          color: AppTheme.textTertiary,
-                          fontSize: 12,
-                        ),
+      padding: const EdgeInsets.fromLTRB(Space.x3, Space.x4, Space.x5, Space.x4),
+      child: SizedBox(
+        height: 220,
+        child: counts.isEmpty
+            ? const EmptyState(compact: true, icon: Icons.bar_chart_rounded, title: 'No subscriptions yet')
+            : Builder(
+                builder: (context) {
+                  final maxY = math.max(4.0, (counts.reduce(math.max) * 1.25).ceilToDouble());
+                  final axis = t.caption.copyWith(fontFeatures: Fonts.tabular);
+                  return BarChart(
+                    BarChartData(
+                      maxY: maxY,
+                      minY: 0,
+                      alignment: BarChartAlignment.spaceAround,
+                      gridData: FlGridData(
+                        show: true,
+                        drawVerticalLine: false,
+                        horizontalInterval: (maxY / 4).clamp(1, double.infinity),
+                        getDrawingHorizontalLine: (_) => FlLine(color: c.chartGrid, strokeWidth: 1),
                       ),
-                    );
-                  },
-                ),
-              ),
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 30,
-                  getTitlesWidget: (val, _) => Text(
-                    val.toInt().toString(),
-                    style: const TextStyle(
-                      color: AppTheme.textTertiary,
-                      fontSize: 10,
-                    ),
-                  ),
-                ),
-              ),
-              topTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-              rightTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-            ),
-            barTouchData: BarTouchData(
-              touchTooltipData: BarTouchTooltipData(
-                getTooltipColor: (_) => AppTheme.surfaceLight,
-                getTooltipItem: (group, gIdx, rod, rIdx) => BarTooltipItem(
-                  '${rod.toY.toInt()} subs',
-                  const TextStyle(
-                    color: Color(0xFF8B5CF6),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ),
-            barGroups: List.generate(counts.length, (i) {
-              final gradientColors = [
-                const Color(0xFF8B5CF6),
-                const Color(0xFF00D9FF),
-              ];
-              return BarChartGroupData(
-                x: i,
-                barRods: [
-                  BarChartRodData(
-                    toY: counts[i],
-                    width: 22,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(6),
-                    ),
-                    gradient: LinearGradient(
-                      colors: gradientColors,
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                    ),
-                  ),
-                ],
-              );
-            }),
-          ),
-          duration: const Duration(milliseconds: 800),
-          curve: Curves.easeOut,
-        );
-      }),
-    );
-  }
-
-  Widget _buildMonthlyTrendCard() {
-    return _chartCard(
-      title: 'Monthly Activations Licenses',
-      subtitle: 'New licenses this week',
-      accentColor: AppTheme.accentGreen,
-      delay: 380,
-      height: 300,
-      child: Obx(() {
-        final data = controller.monthlyActivationslicenses;
-        final labels = controller.last7MonthLabels;
-        if (data.isEmpty) return const SizedBox();
-        final maxY = (data.reduce(math.max) * 1.3).ceilToDouble();
-
-        return LineChart(
-          LineChartData(
-            minX: 0,
-            maxX: 6,
-            minY: 0,
-            maxY: maxY,
-            gridData: FlGridData(
-              show: true,
-              drawVerticalLine: false,
-              horizontalInterval: (maxY / 4).clamp(1, double.infinity),
-              getDrawingHorizontalLine: (_) =>
-                  const FlLine(color: Color(0xFF2D3748), strokeWidth: 1),
-            ),
-            borderData: FlBorderData(show: false),
-            titlesData: FlTitlesData(
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 32,
-                  getTitlesWidget: (val, _) => Text(
-                    val.toInt().toString(),
-                    style: const TextStyle(
-                      color: AppTheme.textTertiary,
-                      fontSize: 10,
-                    ),
-                  ),
-                ),
-              ),
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  getTitlesWidget: (val, _) {
-                    final idx = val.toInt();
-                    if (idx < 0 || idx >= labels.length) {
-                      return const SizedBox();
-                    }
-                    return Text(
-                      labels[idx],
-                      style: const TextStyle(
-                        color: AppTheme.textTertiary,
-                        fontSize: 10,
-                      ),
-                    );
-                  },
-                ),
-              ),
-              topTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-              rightTitles: const AxisTitles(
-                sideTitles: SideTitles(showTitles: false),
-              ),
-            ),
-            lineTouchData: LineTouchData(
-              touchTooltipData: LineTouchTooltipData(
-                getTooltipColor: (_) => AppTheme.surfaceLight,
-                getTooltipItems: (spots) => spots
-                    .map(
-                      (s) => LineTooltipItem(
-                        '${s.y.toInt()} activations',
-                        const TextStyle(
-                          color: AppTheme.accentGreen,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-            lineBarsData: [
-              LineChartBarData(
-                spots: List.generate(
-                  data.length,
-                  (i) => FlSpot(i.toDouble(), data[i]),
-                ),
-                isCurved: true,
-                curveSmoothness: 0.4,
-                color: AppTheme.accentGreen,
-                barWidth: 2.5,
-                dotData: FlDotData(
-                  show: true,
-                  getDotPainter: (spot, pct, bar, idx) => FlDotCirclePainter(
-                    radius: 4,
-                    color: AppTheme.accentGreen,
-                    strokeWidth: 2,
-                    strokeColor: AppTheme.cardBackground,
-                  ),
-                ),
-                belowBarData: BarAreaData(
-                  show: true,
-                  gradient: LinearGradient(
-                    colors: [
-                      AppTheme.accentGreen.withValues(alpha: 0.22),
-                      AppTheme.accentGreen.withValues(alpha: 0.0),
-                    ],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          duration: const Duration(milliseconds: 800),
-        );
-      }),
-    );
-  }
-
-  // ─── CHART CARD SHELL ────────────────────────────────────────────────────────
-
-  Widget _chartCard({
-    required String title,
-    required String subtitle,
-    required Color accentColor,
-    required int delay,
-    required double height,
-    required Widget child,
-  }) {
-    return Container(
-          decoration: BoxDecoration(
-            color: AppTheme.cardBackground,
-            borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-            border: Border.all(
-              color: AppTheme.borderColor.withValues(alpha: 0.3),
-            ),
-            boxShadow: AppTheme.cardShadow,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 5,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: accentColor,
-                        borderRadius: BorderRadius.circular(3),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accentColor.withValues(alpha: 0.5),
-                            blurRadius: 8,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textPrimary,
+                      borderData: FlBorderData(show: false),
+                      titlesData: FlTitlesData(
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 34,
+                            getTitlesWidget: (val, _) {
+                              final idx = val.toInt();
+                              if (idx < 0 || idx >= names.length) return const SizedBox();
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: SizedBox(
+                                  width: 90,
+                                  child: Text(
+                                    names[idx],
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: axis,
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ),
-                        Text(
-                          subtitle,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSecondary,
+                        leftTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 34,
+                            interval: (maxY / 4).clamp(1, double.infinity),
+                            getTitlesWidget: (val, meta) => val == meta.max
+                                ? const SizedBox()
+                                : Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: Text(val.toInt().toString(), style: axis, textAlign: TextAlign.right),
+                                  ),
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              // Chart
-              SizedBox(
-                height: height - 80,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 20, 16, 12),
-                  child: child,
-                ),
-              ),
-            ],
-          ),
-        )
-        .animate()
-        .fadeIn(delay: delay.ms, duration: 600.ms)
-        .slideY(begin: 0.2, end: 0);
-  }
-
-  // ─── QUICK ACTIONS ───────────────────────────────────────────────────────────
-
-  Widget _buildQuickActions() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Quick Actions',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            _buildActionButton(
-              label: 'New Subscription',
-              icon: Icons.add_circle_outline,
-              gradient: AppTheme.primaryGradient,
-              onTap: () => Get.dialog(const AddEditSubscriptionDialog()),
-            ),
-            _buildActionButton(
-              label: 'View Subscriptions',
-              icon: Icons.list_alt_rounded,
-              gradient: AppTheme.accentGradient,
-              onTap: () => controller.changeNavigation('/subscriptions'),
-            ),
-            _buildActionButton(
-              label: 'Manage Clients',
-              icon: Icons.people_alt_outlined,
-              gradient: const LinearGradient(
-                colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              onTap: () => controller.changeNavigation('/clients'),
-            ),
-            _buildActionButton(
-              label: 'Manage Applications',
-              icon: Icons.apps_rounded,
-              gradient: const LinearGradient(
-                colors: [Color(0xFFFF6B6B), Color(0xFFEE5A24)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              onTap: () => controller.changeNavigation('/applications'),
-            ),
-          ],
-        ),
-      ],
-    ).animate().fadeIn(delay: 500.ms);
-  }
-
-  Widget _buildActionButton({
-    required String label,
-    required IconData icon,
-    required Gradient gradient,
-    required VoidCallback onTap,
-  }) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child:
-            Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: gradient,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (gradient as LinearGradient).colors.first
-                            .withValues(alpha: 0.3),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
+                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon, color: Colors.white, size: 20),
-                      const SizedBox(width: 10),
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                      barTouchData: BarTouchData(
+                        touchTooltipData: BarTouchTooltipData(
+                          getTooltipColor: (_) => c.tooltip,
+                          tooltipBorderRadius: BorderRadius.circular(Radii.xs),
+                          tooltipPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                          getTooltipItem: (group, gIdx, rod, rIdx) => BarTooltipItem(
+                            '${rod.toY.toInt()} subscriptions',
+                            t.caption.copyWith(color: c.tooltipText, fontWeight: FontWeight.w500),
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                )
-                .animate(onPlay: (ctrl) => ctrl.repeat(reverse: true))
-                .shimmer(delay: 2000.ms, duration: 1500.ms),
+                      barGroups: List.generate(
+                        counts.length,
+                        (i) => BarChartGroupData(
+                          x: i,
+                          barRods: [
+                            BarChartRodData(
+                              toY: counts[i],
+                              width: 18,
+                              color: c.accent,
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(Radii.xs)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    duration: Motion.slow,
+                  );
+                },
+              ),
       ),
     );
   }
 }
 
-// ─── MODEL ───────────────────────────────────────────────────────────────────
+// ─── Summary cells ────────────────────────────────────────────────────────────
 
-class _KpiData {
-  final String title;
+class _Stat {
+  const _Stat({required this.label, required this.value, required this.note, required this.tone, this.onTap, this.tooltip});
+  final String label;
   final String value;
-  final String sub;
-  final bool trendUp;
-  final IconData icon;
-  final Gradient gradient;
-  final List<BoxShadow> glow;
-  final int delay;
+  final String note;
+  final Tone tone;
+  final VoidCallback? onTap;
+  final String? tooltip;
+}
 
-  const _KpiData({
-    required this.title,
-    required this.value,
-    required this.sub,
-    required this.trendUp,
-    required this.icon,
-    required this.gradient,
-    required this.glow,
-    required this.delay,
-  });
+class _StatCell extends StatelessWidget {
+  const _StatCell({required this.stat, required this.showRightBorder, required this.showBottomBorder});
+  final _Stat stat;
+  final bool showRightBorder;
+  final bool showBottomBorder;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.text;
+    Widget cell = Hoverable(
+      cursor: stat.onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
+      builder: (context, hovered) => GestureDetector(
+        onTap: stat.onTap,
+        child: AnimatedContainer(
+          duration: hoverDuration,
+          padding: const EdgeInsets.fromLTRB(Space.x5, Space.x4, Space.x4, Space.x4),
+          decoration: BoxDecoration(
+            color: hovered && stat.onTap != null ? c.hover : Colors.transparent,
+            border: Border(
+              right: showRightBorder ? BorderSide(color: c.border) : BorderSide.none,
+              bottom: showBottomBorder ? BorderSide(color: c.border) : BorderSide.none,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (stat.tone != Tone.neutral) ...[
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(color: c.toneColor(stat.tone), shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: Space.x2),
+                  ],
+                  Expanded(child: Text(stat.label, style: t.label, overflow: TextOverflow.ellipsis)),
+                  if (stat.onTap != null)
+                    Icon(Icons.arrow_outward_rounded, size: 14, color: hovered ? c.textSecondary : Colors.transparent),
+                ],
+              ),
+              const SizedBox(height: Space.x3),
+              Text(stat.value, style: t.stat),
+              const SizedBox(height: Space.x1),
+              Text(stat.note, style: t.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (stat.tooltip != null) cell = Tooltip(message: stat.tooltip!, child: cell);
+    return cell;
+  }
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 
-/// Multi-line text area for notes
+/// Multi-line text area for notes, label above.
 class TextAreaFormWidget extends StatelessWidget {
   const TextAreaFormWidget({
     super.key,
@@ -12,6 +12,8 @@ class TextAreaFormWidget extends StatelessWidget {
     this.maxLines = 5,
     this.minLines = 3,
     this.isReadOnly = false,
+    this.hint,
+    this.optional = false,
   });
 
   final String label;
@@ -21,37 +23,26 @@ class TextAreaFormWidget extends StatelessWidget {
   final int maxLines;
   final int minLines;
   final bool isReadOnly;
+  final String? hint;
+  final bool optional;
 
   @override
   Widget build(BuildContext context) {
-    return TextFormField(
-      controller: ctrl,
-      validator: validator,
-      maxLength: maxLength,
-      readOnly: isReadOnly,
-
-      // Multi-line settings
-      keyboardType: TextInputType.multiline,
-      textInputAction: TextInputAction.newline,
-      maxLines: maxLines,
-      minLines: minLines,
-
-      // Important
-      expands: false,
-
-      style: const TextStyle(color: AppTheme.textPrimary),
-
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: AppTheme.textSecondary),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: const BorderSide(color: AppTheme.primaryBlue),
-        ),
+    return LabeledField(
+      label: label,
+      optional: optional,
+      child: TextFormField(
+        controller: ctrl,
+        validator: validator,
+        maxLength: maxLength,
+        readOnly: isReadOnly,
+        keyboardType: TextInputType.multiline,
+        textInputAction: TextInputAction.newline,
+        maxLines: maxLines,
+        minLines: minLines,
+        expands: false,
+        style: context.text.body,
+        decoration: InputDecoration(hintText: hint),
       ),
     );
   }

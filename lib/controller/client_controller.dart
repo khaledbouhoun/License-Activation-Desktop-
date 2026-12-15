@@ -3,6 +3,7 @@ import 'package:softel_control/core/functions/auth_post.dart';
 import 'package:softel_control/linkapi.dart';
 import 'package:softel_control/data/model/client_model.dart';
 import 'dart:convert';
+import 'package:softel_control/widget/ui/ui.dart';
 
 class ClientController extends GetxController {
   final RxList<ClientModel> clients = <ClientModel>[].obs;
@@ -51,10 +52,10 @@ class ClientController extends GetxController {
         clients.value = data.map((e) => ClientModel.fromJson(e)).toList();
         filterClients();
       } else {
-        Get.snackbar("Error", "Failed to load clients: ${response.statusCode}");
+        AppNotify.snackbar("Error", "Failed to load clients: ${response.statusCode}");
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception loading clients: $e");
+      AppNotify.snackbar("Error", "Exception loading clients: $e");
     } finally {
       isLoading.value = false;
     }
@@ -98,13 +99,13 @@ class ClientController extends GetxController {
       var response = await authPost(AppLink.clients, client.toJson());
       print(response.body);
       if (response.statusCode == 200 || response.statusCode == 201) {
-        Get.snackbar("Success", "Client added");
+        AppNotify.snackbar("Success", "Client added");
         await loadClients();
       } else {
-        Get.snackbar("Error", "Failed to add client: ${response.body}");
+        AppNotify.snackbar("Error", "Failed to add client: ${response.body}");
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception: $e");
+      AppNotify.snackbar("Error", "Exception: $e");
     }
   }
 
@@ -115,13 +116,13 @@ class ClientController extends GetxController {
         client.toJson(),
       );
       if (response.statusCode == 200) {
-        Get.snackbar("Success", "Client updated");
+        AppNotify.snackbar("Success", "Client updated");
         await loadClients();
       } else {
-        Get.snackbar("Error", "Failed to update client: ${response.body}");
+        AppNotify.snackbar("Error", "Failed to update client: ${response.body}");
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception: $e");
+      AppNotify.snackbar("Error", "Exception: $e");
     }
   }
 
@@ -129,14 +130,14 @@ class ClientController extends GetxController {
     try {
       var response = await authDelete("${AppLink.clients}/${client.id}", {});
       if (response.statusCode == 200 || response.statusCode == 204) {
-        Get.snackbar("Success", "Client deleted");
+        AppNotify.snackbar("Success", "Client deleted");
         clients.removeWhere((c) => c.id == client.id);
         filterClients();
       } else {
-        Get.snackbar("Error", "Failed to delete client: ${response.body}");
+        AppNotify.snackbar("Error", "Failed to delete client: ${response.body}");
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception: $e");
+      AppNotify.snackbar("Error", "Exception: $e");
     }
   }
 }

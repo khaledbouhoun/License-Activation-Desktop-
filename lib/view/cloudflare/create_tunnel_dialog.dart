@@ -3,7 +3,7 @@ import 'package:get/get.dart';
 import 'package:softel_control/controller/application_controller.dart';
 import 'package:softel_control/controller/client_controller.dart';
 import 'package:softel_control/controller/cloudflare_controller.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 import 'package:softel_control/core/functions/cloudflare_validators.dart';
 
 class CreateTunnelDialog extends StatefulWidget {
@@ -57,18 +57,35 @@ class _CreateTunnelDialogState extends State<CreateTunnelDialog> {
   Widget build(BuildContext context) {
     final clients = Get.find<ClientController>().clients;
     final apps = Get.find<ApplicationController>().applications;
-    return AlertDialog(
-      title: const Text('New Cloudflare tunnel'),
-      content: SizedBox(
-        width: 420,
-        child: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<int>(
+    return AppDialog(
+      title: 'New Cloudflare tunnel',
+      description: 'One tunnel per client PC. You add its public hostnames afterwards.',
+      width: 480,
+      onSubmit: _saving ? null : _submit,
+      actions: [
+        AppButton(
+          label: 'Cancel',
+          kind: ButtonKind.ghost,
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+        ),
+        AppButton(label: 'Create tunnel', kind: ButtonKind.primary, loading: _saving, onPressed: _submit),
+      ],
+      child: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            LabeledField(
+              label: 'Client',
+              child: DropdownButtonFormField<int>(
+                style: context.text.body,
+                isDense: true,
                 initialValue: _clientId,
-                decoration: const InputDecoration(labelText: 'Client'),
+                hint: const Text('Choose a client'),
+                isExpanded: true,
+                borderRadius: Radii.mdAll,
+                menuMaxHeight: 360,
                 items: [for (final c in clients) DropdownMenuItem(value: c.id, child: Text(c.name))],
                 onChanged: (v) => setState(() {
                   _clientId = v;
@@ -76,39 +93,42 @@ class _CreateTunnelDialogState extends State<CreateTunnelDialog> {
                 }),
                 validator: (v) => v == null ? 'Choose a client' : null,
               ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<int?>(
+            ),
+            const SizedBox(height: Space.x5),
+            LabeledField(
+              label: 'Application',
+              optional: true,
+              child: DropdownButtonFormField<int?>(
+                style: context.text.body,
+                isDense: true,
                 initialValue: _applicationId,
-                decoration: const InputDecoration(labelText: 'Application (optional)'),
+                isExpanded: true,
+                borderRadius: Radii.mdAll,
+                menuMaxHeight: 360,
                 items: [
                   const DropdownMenuItem<int?>(value: null, child: Text('None')),
                   for (final a in apps) DropdownMenuItem<int?>(value: a.id, child: Text(a.name)),
                 ],
                 onChanged: (v) => setState(() => _applicationId = v),
               ),
-              const SizedBox(height: 12),
-              TextFormField(
+            ),
+            const SizedBox(height: Space.x5),
+            LabeledField(
+              label: 'Tunnel name',
+              hint: 'Unique, e.g. atlas-shop',
+              child: TextFormField(
                 controller: _name,
-                decoration: const InputDecoration(labelText: 'Tunnel name', helperText: 'Unique, e.g. atlas-shop'),
+                style: context.text.mono,
                 validator: validateTunnelName,
               ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, style: const TextStyle(color: AppTheme.errorRed)),
-              ],
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: Space.x4),
+              InlineAlert(message: _error!),
             ],
-          ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        ElevatedButton(
-          onPressed: _saving ? null : _submit,
-          child: _saving
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Create'),
-        ),
-      ],
     );
   }
 }

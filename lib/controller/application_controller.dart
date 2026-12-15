@@ -4,6 +4,7 @@ import 'package:softel_control/core/functions/auth_post.dart';
 import 'package:softel_control/linkapi.dart';
 import 'package:softel_control/data/model/application_model.dart';
 import 'dart:convert';
+import 'package:softel_control/widget/ui/ui.dart';
 
 class ApplicationController extends GetxController {
   DashboardController get _dashboardController =>
@@ -51,13 +52,13 @@ class ApplicationController extends GetxController {
             .toList();
         filterApplications();
       } else {
-        Get.snackbar(
+        AppNotify.snackbar(
           "Error",
           "Failed to load applications: ${response.statusCode}",
         );
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception loading applications: $e");
+      AppNotify.snackbar("Error", "Exception loading applications: $e");
     } finally {
       isLoading.value = false;
     }
@@ -86,13 +87,13 @@ class ApplicationController extends GetxController {
     try {
       var response = await authPost(AppLink.applications, application.toJson());
       if (response.statusCode == 200 || response.statusCode == 201) {
-        Get.snackbar("Success", "Application added");
+        AppNotify.snackbar("Success", "Application added");
         await loadApplications();
       } else {
-        Get.snackbar("Error", "Failed to add application: ${response.body}");
+        AppNotify.snackbar("Error", "Failed to add application: ${response.body}");
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception: $e");
+      AppNotify.snackbar("Error", "Exception: $e");
     }
   }
 
@@ -103,13 +104,13 @@ class ApplicationController extends GetxController {
         application.toJson(),
       );
       if (response.statusCode == 200) {
-        Get.snackbar("Success", "Application updated");
+        AppNotify.snackbar("Success", "Application updated");
         await loadApplications();
       } else {
-        Get.snackbar("Error", "Failed to update application: ${response.body}");
+        AppNotify.snackbar("Error", "Failed to update application: ${response.body}");
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception: $e");
+      AppNotify.snackbar("Error", "Exception: $e");
     }
   }
 
@@ -120,14 +121,14 @@ class ApplicationController extends GetxController {
   //       {},
   //     );
   //     if (response.statusCode == 200 || response.statusCode == 204) {
-  //       Get.snackbar("Success", "Application deleted");
+  //       AppNotify.snackbar("Success", "Application deleted");
   //       applications.removeWhere((c) => c.id == application.id);
   //       filterApplications();
   //     } else {
-  //       Get.snackbar("Error", "Failed to delete application: ${response.body}");
+  //       AppNotify.snackbar("Error", "Failed to delete application: ${response.body}");
   //     }
   //   } catch (e) {
-  //     Get.snackbar("Error", "Exception: $e");
+  //     AppNotify.snackbar("Error", "Exception: $e");
   //   }
   // }
 

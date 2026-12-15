@@ -1,823 +1,580 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:softel_control/controller/subscription_controller.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
 import 'package:softel_control/data/model/application_model.dart';
 import 'package:softel_control/data/model/client_model.dart';
 import 'package:softel_control/data/model/subscription_model.dart';
 import 'package:softel_control/view/subscription/add_subscription_dialog.dart';
 import 'package:softel_control/view/subscription/edit_subscription_dialog.dart';
+import 'package:softel_control/widget/ui/ui.dart';
+
+/// Colour meaning of a subscription status, shared with other screens.
+Tone subscriptionTone(SubscriptionStatus status) => switch (status) {
+  SubscriptionStatus.current => Tone.success,
+  SubscriptionStatus.warning => Tone.warning,
+  SubscriptionStatus.expired => Tone.danger,
+};
+
+String subscriptionStatusLabel(SubscriptionStatus status) => switch (status) {
+  SubscriptionStatus.current => 'Current',
+  SubscriptionStatus.warning => 'Expiring soon',
+  SubscriptionStatus.expired => 'Expired',
+};
+
+enum _RowAction { edit, renew, copyKey, activationEmail, emailReminder, whatsappReminder, licences, delete }
 
 class SubscriptionView extends GetView<SubscriptionController> {
   const SubscriptionView({super.key});
 
+  static const double _tableMinWidth = 1040;
+
   @override
   Widget build(BuildContext context) {
     return Obx(() {
-      if (controller.isLoading.value) {
-        return const Center(child: CircularProgressIndicator(color: AppTheme.primaryBlue));
+      if (controller.isLoading.value && controller.subscriptions.isEmpty) {
+        return const LoadingState(label: 'Loading subscriptions…');
       }
 
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header
-            _buildHeader(),
-
-            const SizedBox(height: 24),
-
-            // Filters
-            _buildFilters(),
-
-            const SizedBox(height: 24),
-
-            // Data Table
-            Expanded(child: _buildDataTable()),
-
-            const SizedBox(height: 16),
-
-            // Pagination
-            _buildPagination(),
-          ],
-        ),
+      return Column(
+        children: [
+          RefreshBar(active: controller.isLoading.value),
+          Expanded(
+            child: PageScaffold(
+              header: _buildHeader(context),
+              toolbar: _buildToolbar(context),
+              child: Column(
+                children: [
+                  _buildSelectionBar(context),
+                  Expanded(child: _buildTable(context)),
+                  const SizedBox(height: Space.x3),
+                  _buildPagination(),
+                ],
+              ),
+            ),
+          ),
+        ],
       );
     });
   }
 
-  Widget _buildHeader() {
-    return Row(
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Subscriptions',
-              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
-            ).animate().fadeIn(duration: 600.ms).slideX(begin: -0.2, end: 0),
+  // ─── Header ─────────────────────────────────────────────────────────────────
 
-            const SizedBox(height: 4),
-
-            Obx(
-              () => Text(
-                '${controller.filteredSubscriptions.length} total subscriptions',
-                style: const TextStyle(fontSize: 14, color: AppTheme.textSecondary),
-              ),
-            ).animate().fadeIn(delay: 200.ms),
-          ],
+  Widget _buildHeader(BuildContext context) {
+    final count = controller.filteredSubscriptions.length;
+    final selected = controller.selectedIds.length;
+    final target = selected > 0
+        ? 'Sends to the $selected selected subscription${selected == 1 ? '' : 's'}'
+        : 'Sends to every expiring or expired subscription in this list';
+    return PageHeader(
+      title: 'Subscriptions',
+      subtitle: '$count subscription${count == 1 ? '' : 's'} in this view',
+      actions: [
+        AppButton(
+          label: 'Email reminders',
+          icon: Icons.mail_outline_rounded,
+          tooltip: target,
+          loading: controller.isLoadingSend.value,
+          onPressed: controller.sendBulkEmail,
         ),
-
-        const Spacer(),
-
-        // Add New Button
-        _actionButton(
-          () {
-            controller.sendBulkEmail();
-          },
-          'Send Email',
-          FaIcon(
-            FontAwesomeIcons.google,
-            color: Colors.white, // WhatsApp green
-            size: 20,
-          ),
-          AppTheme.redGradient,
-          AppTheme.redGlowShadow,
-          isLoading: controller.isLoadingSend,
+        AppButton(
+          label: 'WhatsApp reminders',
+          leading: const FaIcon(FontAwesomeIcons.whatsapp, size: 15),
+          tooltip: target,
+          onPressed: controller.sendBulkWhatsApp,
         ),
-        _actionButton(
-          () {
-            controller.sendBulkWhatsApp();
-          },
-          'Send WhatsApp',
-          FaIcon(
-            FontAwesomeIcons.whatsapp,
-            color: Colors.white, // WhatsApp green
-            size: 20,
-          ),
-          AppTheme.accentGradient,
-          AppTheme.greenGlowShadow,
-        ),
-        _actionButton(
-          () {
-            Get.dialog(const AddEditSubscriptionDialog());
-          },
-          'Add Subscription',
-          FaIcon(
-            FontAwesomeIcons.plus,
-            color: Colors.white, // WhatsApp green
-            size: 20,
-          ),
-          AppTheme.primaryGradient,
-          AppTheme.glowShadow,
+        AppButton(
+          label: 'New subscription',
+          icon: Icons.add_rounded,
+          kind: ButtonKind.primary,
+          onPressed: () => Get.dialog(const AddEditSubscriptionDialog()),
         ),
       ],
     );
   }
 
-  Widget _actionButton(
-    void Function()? onTap,
-    String title,
-    Widget? icon,
-    Gradient gradient,
-    List<BoxShadow>? boxShadow, {
-    RxBool? isLoading,
-  }) {
-    final loading = isLoading?.value ?? false;
+  // ─── Toolbar ────────────────────────────────────────────────────────────────
 
-    return MouseRegion(
-          cursor: loading
-              ? SystemMouseCursors.wait
-              : (onTap == null ? SystemMouseCursors.forbidden : SystemMouseCursors.click),
-          child: GestureDetector(
-            onTap: loading ? null : onTap,
-            child:
-                AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOutCubic,
-                      margin: const EdgeInsets.symmetric(horizontal: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-                      decoration: BoxDecoration(
-                        gradient: loading
-                            ? LinearGradient(colors: [Colors.grey.shade400, Colors.grey.shade500])
-                            : gradient,
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: loading ? [] : boxShadow,
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          // Actual content row — fades out when loading
-                          AnimatedOpacity(
-                            opacity: loading ? 0.0 : 1.0,
-                            duration: const Duration(milliseconds: 180),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (icon != null) Padding(padding: const EdgeInsets.only(right: 9), child: icon),
-                                Text(
-                                  title,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0.3,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+  Widget _buildToolbar(BuildContext context) {
+    final years = controller.years.toList();
+    if (!years.contains(controller.selectedYear.value)) years.insert(0, controller.selectedYear.value);
+    final clients = controller.clientController.clients;
+    final apps = controller.applicationController.applications;
 
-                          // Spinner — fades in when loading
-                          AnimatedOpacity(
-                            opacity: loading ? 1.0 : 0.0,
-                            duration: const Duration(milliseconds: 180),
-                            child: const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                    .animate(onPlay: (ctrl) => ctrl.repeat(reverse: true))
-                    .shimmer(delay: 2200.ms, duration: 1800.ms, color: Colors.white.withValues(alpha: 0.15)),
-          ),
-        )
-        .animate()
-        .fadeIn(delay: 300.ms, duration: 400.ms)
-        .slideY(begin: 0.08, end: 0, delay: 300.ms, duration: 400.ms, curve: Curves.easeOutCubic);
-  }
-
-  Widget _buildFilters() {
-    return Container(
-      height: 80,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.cardBackground,
-        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
-        border: Border.all(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: Row(
-              children: [
-                // Status Filter
-                Obx(
-                  () => _buildFilterChip(
-                    label: 'All',
-                    isSelected: controller.filterStatus.value == 'All',
-                    onTap: () => controller.changeFilterStatus('All'),
-                  ),
-                ),
-
-                const SizedBox(width: 12),
-
-                Obx(
-                  () => _buildFilterChip(
-                    label: 'Current',
-                    isSelected: controller.filterStatus.value == 'current',
-                    onTap: () => controller.changeFilterStatus('current'),
-                    color: AppTheme.accentGreen,
-                  ),
-                ),
-
-                const SizedBox(width: 12),
-
-                Obx(
-                  () => _buildFilterChip(
-                    label: 'Warning',
-                    isSelected: controller.filterStatus.value == 'warning',
-                    onTap: () => controller.changeFilterStatus('warning'),
-                    color: AppTheme.warningOrange,
-                  ),
-                ),
-
-                const SizedBox(width: 12),
-
-                Obx(
-                  () => _buildFilterChip(
-                    label: 'Expired',
-                    isSelected: controller.filterStatus.value == 'expired',
-                    onTap: () => controller.changeFilterStatus('expired'),
-                    color: AppTheme.errorRed,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Expanded(
-            flex: 2,
-            child: Row(
-              spacing: 30,
-              children: [_buildFilterDropDownYear(), _buildFilterDropDownClients(), _buildFilterDropDownApplication()],
-            ),
-          ),
-
-          Expanded(flex: 1, child: _buildFilterDropDownDate()),
-
-          // Sort Dropdown
-        ],
-      ),
-    ).animate().fadeIn(delay: 200.ms);
-  }
-
-  Widget _buildFilterChip({
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-    Color? color,
-  }) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: isSelected ? (color ?? AppTheme.primaryBlue).withValues(alpha: 0.3) : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isSelected ? (color ?? AppTheme.primaryBlue) : AppTheme.borderColor.withValues(alpha: 0.3),
-              width: 1.5,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: isSelected ? (color ?? AppTheme.primaryBlue) : AppTheme.textSecondary,
-              fontSize: 14,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFilterDropDownDate() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-      ),
-      child: Obx(
-        () => DropdownButton<String>(
-          value: controller.sortBy.value,
-          underline: const SizedBox(),
-          dropdownColor: AppTheme.surfaceLight,
-          style: const TextStyle(color: AppTheme.textPrimary, fontSize: 14),
-          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.textSecondary),
-          items: const [
-            DropdownMenuItem(value: 'date', child: Text('Sort by Date')),
-            DropdownMenuItem(value: 'expiry', child: Text('Sort by Expiry')),
-            DropdownMenuItem(value: 'name', child: Text('Sort by Name')),
+    return Wrap(
+      spacing: Space.x2,
+      runSpacing: Space.x2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        SegmentedTabs<String>(
+          value: controller.filterStatus.value,
+          onChanged: controller.changeFilterStatus,
+          segments: const [
+            Segment('All', 'All'),
+            Segment('current', 'Current', tone: Tone.success),
+            Segment('warning', 'Expiring soon', tone: Tone.warning),
+            Segment('expired', 'Expired', tone: Tone.danger),
           ],
-          onChanged: (value) {
-            if (value != null) {
-              controller.changeSortBy(value);
-            }
-          },
         ),
-      ),
-    );
-  }
-
-  Widget _buildFilterDropDownClients() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-      ),
-      child: Obx(
-        () => DropdownButton<ClientModel?>(
-          value: controller.clientController.clients.contains(controller.clientSelcted.value)
-              ? controller.clientSelcted.value
-              : null,
-          hint: const Text("All Clients"),
-          underline: const SizedBox(),
-          dropdownColor: AppTheme.surfaceLight,
-          style: const TextStyle(color: AppTheme.textPrimary, fontSize: 14),
-          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.textSecondary),
-          items: [
-            const DropdownMenuItem<ClientModel?>(value: null, child: Text("All Clients")),
-            ...controller.clientController.clients.map((client) {
-              return DropdownMenuItem<ClientModel?>(value: client, child: Text(client.name));
-            }),
-          ],
-          onChanged: (value) {
-            controller.clientSelcted.value = value;
-          },
+        SearchField(
+          hint: 'Search client, key, app or note',
+          width: 240,
+          initialValue: controller.searchQuery.value,
+          onChanged: controller.changeSearch,
         ),
-      ),
-    );
-  }
-
-  Widget _buildFilterDropDownYear() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-      ),
-      child: Obx(
-        () => DropdownButton<int?>(
+        ToolbarSelect<int>(
           value: controller.selectedYear.value,
-          hint: const Text("Year"),
-          underline: const SizedBox(),
-          dropdownColor: AppTheme.surfaceLight,
-          style: const TextStyle(color: AppTheme.textPrimary, fontSize: 14),
-          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.textSecondary),
-          items: controller.years.map((year) {
-            return DropdownMenuItem<int?>(value: year, child: Text(year.toString()));
-          }).toList(),
+          icon: Icons.calendar_today_outlined,
+          tooltip: 'Year the subscription was created',
+          minWidth: 100,
+          options: [for (final y in years) SelectOption(y, '$y')],
           onChanged: (value) {
-            controller.selectedYear.value = value!;
+            if (value == null) return;
+            controller.selectedYear.value = value;
             controller.applyFilters();
           },
         ),
-      ),
-    );
-  }
-
-  Widget _buildFilterDropDownApplication() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-      ),
-      child: Obx(
-        () => DropdownButton<ApplicationModel?>(
-          value: controller.applicationController.applications.contains(controller.applicationSelcted.value)
-              ? controller.applicationSelcted.value
-              : null,
-          hint: const Text("All Apps"),
-          underline: const SizedBox(),
-          dropdownColor: AppTheme.surfaceLight,
-          style: const TextStyle(color: AppTheme.textPrimary, fontSize: 14),
-          icon: const Icon(Icons.arrow_drop_down, color: AppTheme.textSecondary),
-          items: [
-            const DropdownMenuItem<ApplicationModel?>(value: null, child: Text("All Apps")),
-            ...controller.applicationController.applications.map((application) {
-              return DropdownMenuItem<ApplicationModel?>(value: application, child: Text(application.name));
-            }),
+        ToolbarSelect<ClientModel?>(
+          value: clients.contains(controller.clientSelcted.value) ? controller.clientSelcted.value : null,
+          icon: Icons.person_outline_rounded,
+          options: [
+            const SelectOption<ClientModel?>(null, 'All clients'),
+            for (final c in clients) SelectOption<ClientModel?>(c, c.name),
+          ],
+          onChanged: (value) => controller.clientSelcted.value = value,
+        ),
+        ToolbarSelect<ApplicationModel?>(
+          value: apps.contains(controller.applicationSelcted.value) ? controller.applicationSelcted.value : null,
+          icon: Icons.widgets_outlined,
+          options: [
+            const SelectOption<ApplicationModel?>(null, 'All applications'),
+            for (final a in apps) SelectOption<ApplicationModel?>(a, a.name),
+          ],
+          onChanged: (value) => controller.applicationSelcted.value = value,
+        ),
+        ToolbarSelect<String>(
+          value: controller.sortBy.value,
+          icon: Icons.sort_rounded,
+          options: const [
+            SelectOption('date', 'Newest first'),
+            SelectOption('expiry', 'Expiring first'),
+            SelectOption('name', 'Client name'),
           ],
           onChanged: (value) {
-            controller.applicationSelcted.value = value;
+            if (value != null) controller.changeSortBy(value);
           },
         ),
-      ),
+      ],
     );
   }
 
-  Widget _buildDataTable() {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.cardBackground,
-        borderRadius: BorderRadius.circular(AppTheme.radiusLarge),
-        border: Border.all(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        children: [
-          // Table Header
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-            decoration: BoxDecoration(
-              color: AppTheme.surfaceLight.withValues(alpha: 0.3),
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(AppTheme.radiusLarge),
-                topRight: Radius.circular(AppTheme.radiusLarge),
+  Widget _buildSelectionBar(BuildContext context) {
+    final c = context.colors;
+    final n = controller.selectedIds.length;
+    return AnimatedSize(
+      duration: Motion.base,
+      curve: Motion.curve,
+      alignment: Alignment.topCenter,
+      child: n == 0
+          ? const SizedBox(width: double.infinity)
+          : Container(
+              margin: const EdgeInsets.only(bottom: Space.x3),
+              padding: const EdgeInsets.only(left: Space.x4, right: Space.x2),
+              height: 40,
+              decoration: BoxDecoration(
+                color: c.accentSoft,
+                borderRadius: Radii.smAll,
+                border: Border.all(color: c.accent.withValues(alpha: 0.3)),
               ),
-            ),
-            child: Row(
-              children: [
-                Obx(
-                  () => Checkbox(
-                    value:
-                        controller.selectedIds.length == controller.getPaginatedSubscriptions().length &&
-                        controller.selectedIds.isNotEmpty,
-                    onChanged: (val) => controller.selectAll(val ?? false),
-                    activeColor: AppTheme.primaryBlue,
+              child: Row(
+                children: [
+                  Icon(Icons.check_box_rounded, size: 16, color: c.accent),
+                  const SizedBox(width: Space.x2),
+                  Text('$n selected', style: context.text.bodyStrong),
+                  const SizedBox(width: Space.x3),
+                  Expanded(
+                    child: Text(
+                      'Email and WhatsApp reminders go to the selected subscriptions only.',
+                      style: context.text.bodySecondary,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                _buildHeaderCell('Client', flex: 2),
-                _buildHeaderCell('License Key', flex: 3),
-                _buildHeaderCell('Devices', flex: 1),
-                _buildHeaderCell('Date Expiry', flex: 1),
-                _buildHeaderCell('Note', flex: 2),
-                _buildHeaderCell('Is Active', flex: 1),
-                _buildHeaderCell('Status', flex: 1),
-                _buildHeaderCell('Actions', flex: 1),
-                SizedBox(width: 20),
-              ],
-            ),
-          ),
-
-          // Table Body
-          Expanded(
-            child: Obx(() {
-              final subscriptions = controller.getPaginatedSubscriptions();
-
-              if (subscriptions.isEmpty) {
-                return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.inbox_outlined, size: 64, color: AppTheme.textTertiary),
-                      const SizedBox(height: 16),
-                      Text('No subscriptions found', style: TextStyle(color: AppTheme.textSecondary, fontSize: 16)),
-                    ],
-                  ),
-                );
-              }
-
-              return ListView.separated(
-                itemCount: subscriptions.length,
-                separatorBuilder: (context, index) =>
-                    Divider(color: AppTheme.dividerColor.withValues(alpha: 0.3), height: 1),
-                itemBuilder: (context, index) {
-                  final subscription = subscriptions[index];
-                  return _buildTableRow(subscription, index);
-                },
-              );
-            }),
-          ),
-        ],
-      ),
-    ).animate().fadeIn(delay: 300.ms);
-  }
-
-  Widget _buildHeaderCell(String text, {int flex = 1}) {
-    return Expanded(
-      flex: flex,
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: AppTheme.textSecondary,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTableRow(SubscriptionModel subscription, int index) {
-    final color = subscription.status == SubscriptionStatus.current
-        ? AppTheme.successGreen
-        : subscription.status == SubscriptionStatus.expired
-        ? AppTheme.errorRed
-        : AppTheme.warningOrange;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      child: Row(
-        spacing: 10,
-        children: [
-          // Select Checkbox
-          Obx(
-            () => Checkbox(
-              value: controller.isSelected(subscription.id),
-              onChanged: (val) => controller.toggleSelection(subscription.id),
-              activeColor: AppTheme.primaryBlue,
-            ),
-          ),
-          // Client Info
-          Expanded(
-            flex: 2,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  subscription.clientName,
-                  style: const TextStyle(color: AppTheme.textPrimary, fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${subscription.applicationName} - ${controller.typeAppList[subscription.typeApp]['name']}',
-                  style: const TextStyle(color: AppTheme.textTertiary, fontSize: 14),
-                ),
-              ],
-            ),
-          ),
-
-          // License Key
-          Expanded(
-            flex: 3,
-            child: Row(
-              mainAxisAlignment: .start,
-              children: [
-                Text(
-                  subscription.licenseKey,
-                  style: const TextStyle(color: AppTheme.textSecondary, fontSize: 18, fontFamily: 'monospace'),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.copy, size: 20, color: AppTheme.textTertiary),
-                  onPressed: () {
-                    controller.copyLicenseKey(subscription.licenseKey);
-                  },
-                  tooltip: 'Copy License Key',
-                ),
-                IconButton(
-                  icon: const Icon(Icons.email_outlined, size: 20, color: AppTheme.accentRed),
-                  onPressed: () {
-                    controller.sendEmailCreationSubscribe(subscription);
-                  },
-                  tooltip: 'Send Activation Email',
-                ),
-              ],
-            ),
-          ),
-
-          // Devices
-          Expanded(
-            flex: 1,
-            child: Obx(
-              () => Text(
-                '${subscription.licensesCount.value} / ${subscription.maxDevices}',
-                style: TextStyle(color: AppTheme.textSecondary, fontSize: 16),
-              ),
-            ),
-          ),
-
-          // Expiry Date
-          Expanded(
-            flex: 1,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  subscription.expiryDate != null
-                      ? DateFormat('MMM dd, yyyy').format(subscription.expiryDate!)
-                      : '-- -- , ----',
-                  style: const TextStyle(color: AppTheme.textPrimary, fontSize: 16),
-                ),
-                if (subscription.expiryDate != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    style: TextStyle(color: color, fontSize: 12),
-                    subscription.daysUntilExpiry > 0 ? '${subscription.daysUntilExpiry} days left' : 'Expired',
+                  AppButton(
+                    label: 'Clear selection',
+                    kind: ButtonKind.ghost,
+                    onPressed: () => controller.selectAll(false),
                   ),
                 ],
-              ],
+              ),
+            ),
+    );
+  }
+
+  // ─── Table ──────────────────────────────────────────────────────────────────
+
+  Widget _buildTable(BuildContext context) {
+    final subscriptions = controller.getPaginatedSubscriptions();
+    final allSelected = controller.selectedIds.length == subscriptions.length && controller.selectedIds.isNotEmpty;
+
+    return TableFrame(
+      minWidth: _tableMinWidth,
+      child: Column(
+        children: [
+          TableHeaderRow(
+            cells: [
+              TCell(
+                width: 36,
+                child: Tooltip(
+                  message: allSelected ? 'Unselect this page' : 'Select this page',
+                  child: Checkbox(
+                    value: allSelected,
+                    onChanged: subscriptions.isEmpty ? null : (val) => controller.selectAll(val ?? false),
+                  ),
+                ),
+              ),
+              const TCell(flex: 3, child: Text('Client')),
+              const TCell(width: 226, child: Text('Licence key')),
+              const TCell(width: 66, child: Text('Devices')),
+              const TCell(width: 150, child: Text('Expires')),
+              const TCell(flex: 2, child: Text('Note')),
+              const TCell(width: 70, child: Text('Enabled')),
+              const TCell(width: 122, child: Text('Status')),
+              const TCell(width: 100, child: SizedBox()),
+            ],
+          ),
+          Expanded(
+            child: subscriptions.isEmpty
+                ? EmptyState(
+                    icon: Icons.receipt_long_outlined,
+                    title: controller.subscriptions.isEmpty ? 'No subscriptions yet' : 'No subscriptions match these filters',
+                    message: controller.subscriptions.isEmpty
+                        ? 'Create a subscription to generate a licence key for a client.'
+                        : 'Try another status, year, client or search.',
+                    action: controller.subscriptions.isEmpty
+                        ? AppButton(
+                            label: 'New subscription',
+                            icon: Icons.add_rounded,
+                            kind: ButtonKind.primary,
+                            onPressed: () => Get.dialog(const AddEditSubscriptionDialog()),
+                          )
+                        : null,
+                  )
+                : Scrollbar(
+                    child: ListView.builder(
+                      itemCount: subscriptions.length,
+                      itemBuilder: (context, index) => _SubscriptionRow(
+                        key: ValueKey(subscriptions[index].id),
+                        subscription: subscriptions[index],
+                        controller: controller,
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPagination() {
+    return TablePager(
+      page: controller.currentPage.value,
+      pageCount: controller.totalPages.value,
+      totalItems: controller.filteredSubscriptions.length,
+      perPage: controller.itemsPerPage,
+      onPage: controller.changePage,
+    );
+  }
+}
+
+class _SubscriptionRow extends StatelessWidget {
+  const _SubscriptionRow({super.key, required this.subscription, required this.controller});
+
+  final SubscriptionModel subscription;
+  final SubscriptionController controller;
+
+  String get _typeName =>
+      (controller.typeAppList.firstWhereOrNull((m) => m['id'] == subscription.typeApp)?['name'] as String?) ?? '';
+
+  List<MenuAction<_RowAction>?> get _actions => [
+    const MenuAction(_RowAction.edit, 'Edit', Icons.edit_outlined),
+    const MenuAction(_RowAction.renew, 'Renew (duplicate)', Icons.autorenew_rounded),
+    const MenuAction(_RowAction.copyKey, 'Copy licence key', Icons.copy_rounded),
+    const MenuAction(_RowAction.activationEmail, 'Send activation email', Icons.forward_to_inbox_outlined),
+    MenuAction.divider,
+    const MenuAction(_RowAction.emailReminder, 'Send email reminder', Icons.mail_outline_rounded),
+    const MenuAction(
+      _RowAction.whatsappReminder,
+      'Send WhatsApp reminder',
+      Icons.chat_outlined,
+      iconWidget: FaIcon(FontAwesomeIcons.whatsapp, size: 15),
+    ),
+    MenuAction.divider,
+    MenuAction(
+      _RowAction.licences,
+      'Open licences',
+      Icons.devices_outlined,
+      enabled: subscription.licensesCount.value != 0,
+    ),
+    MenuAction.divider,
+    const MenuAction(_RowAction.delete, 'Delete', Icons.delete_outline_rounded, danger: true),
+  ];
+
+  void _run(_RowAction action) {
+    switch (action) {
+      case _RowAction.edit:
+        Get.dialog(EditSubscriptionDialog(subscription: subscription, isDuplicate: false));
+      case _RowAction.renew:
+        Get.dialog(EditSubscriptionDialog(subscription: subscription, isDuplicate: true));
+      case _RowAction.copyKey:
+        controller.copyLicenseKey(subscription.licenseKey);
+      case _RowAction.activationEmail:
+        controller.sendEmailCreationSubscribe(subscription);
+      case _RowAction.emailReminder:
+        controller.sendEmailReminder(subscription);
+      case _RowAction.whatsappReminder:
+        controller.sendWhatsAppReminder(subscription);
+      case _RowAction.licences:
+        if (subscription.licensesCount.value != 0) controller.openLicenses(subscription);
+      case _RowAction.delete:
+        showConfirmDialog(
+          title: 'Delete this subscription?',
+          message:
+              'The licence key ${subscription.licenseKey} of ${subscription.clientName} stops working on every device. '
+              'This cannot be undone.',
+          confirmLabel: 'Delete subscription',
+          onConfirm: () => controller.deleteSubscription(subscription),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.text;
+    final tone = subscriptionTone(subscription.status);
+
+    return Obx(() {
+      final selected = controller.isSelected(subscription.id);
+      final hasLicences = subscription.licensesCount.value != 0;
+      return HoverRow(
+        selected: selected,
+        minHeight: 60,
+        onContextMenu: (pos) async {
+          final action = await showContextMenuAt(context, pos, _actions);
+          if (action != null) _run(action);
+        },
+        cells: [
+          TCell(
+            width: 36,
+            child: Checkbox(value: selected, onChanged: (_) => controller.toggleSelection(subscription.id)),
+          ),
+          // Client
+          TCell(
+            flex: 3,
+            child: Padding(
+              padding: const EdgeInsets.only(right: Space.x3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(subscription.clientName, style: t.bodyStrong, overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(subscription.applicationName, style: t.caption, overflow: TextOverflow.ellipsis),
+                      ),
+                      if (_typeName.isNotEmpty && _typeName != 'None') ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: c.border),
+                            borderRadius: BorderRadius.circular(Radii.xs),
+                          ),
+                          child: Text(_typeName, style: t.caption.copyWith(fontSize: 11)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-
-          // Note
-          Expanded(
-            flex: 2,
-            child: Text(
-              subscription.note ?? '',
-              style: const TextStyle(color: AppTheme.textSecondary, fontSize: 14),
-              overflow: TextOverflow.visible,
-              softWrap: true,
-            ),
-          ),
-          // Active
-          Expanded(flex: 1, child: _buildActiveSwitch(subscription)),
-
-          // Status
-          Expanded(flex: 1, child: _buildStatusBadge(subscription.status)),
-
-          // Actions
-          Expanded(
-            flex: 1,
+          // Licence key
+          TCell(
+            width: 226,
             child: Row(
               children: [
-                // Edit button
-                _buildActionButton(
-                  icon: Icon(Icons.subdirectory_arrow_left_rounded, size: 20, color: AppTheme.primaryBlue),
-                  tooltip: 'Duplicate',
-                  onTap: () {
-                    Get.dialog(EditSubscriptionDialog(subscription: subscription, isDuplicate: true));
-                  },
+                Flexible(
+                  child: SelectableText(subscription.licenseKey, style: t.mono, maxLines: 1),
                 ),
-                const SizedBox(width: 6),
-
-                // Three dots menu for extra actions
-                PopupMenuButton<String>(
-                  icon: Icon(Icons.more_vert, size: 20, color: AppTheme.primaryBlue),
-                  tooltip: 'More actions',
-                  onSelected: (value) {
-                    switch (value) {
-                      case 'edit':
-                        Get.dialog(EditSubscriptionDialog(subscription: subscription, isDuplicate: false));
-                        break;
-                      case 'send_email':
-                        controller.sendEmailReminder(subscription);
-                        break;
-                      case 'send_whatsapp':
-                        controller.sendWhatsAppReminder(subscription);
-                        break;
-                      case 'delete':
-                        dialogConfirmDelete(subscription);
-
-                        break;
-                    }
-                  },
-                  itemBuilder: (BuildContext context) => [
-                    PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          FaIcon(FontAwesomeIcons.penToSquare, size: 16, color: AppTheme.primaryBlue),
-                          SizedBox(width: 8),
-                          Text('Edit'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'send_email',
-                      child: Row(
-                        children: [
-                          FaIcon(FontAwesomeIcons.google, size: 16, color: AppTheme.accentRed),
-                          SizedBox(width: 8),
-                          Text('Send Email'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'send_whatsapp',
-                      child: Row(
-                        children: [
-                          FaIcon(FontAwesomeIcons.whatsapp, size: 18, color: AppTheme.accentGreen),
-                          SizedBox(width: 8),
-                          Text('Send WhatsApp'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          FaIcon(FontAwesomeIcons.trashCan, size: 18, color: AppTheme.errorRed),
-
-                          SizedBox(width: 8),
-                          Text('Delete'),
-                        ],
-                      ),
-                    ),
-                  ],
+                const SizedBox(width: Space.x1),
+                AppIconButton(
+                  icon: Icons.copy_rounded,
+                  size: 15,
+                  tooltip: 'Copy licence key',
+                  onPressed: () => controller.copyLicenseKey(subscription.licenseKey),
+                ),
+                AppIconButton(
+                  icon: Icons.forward_to_inbox_outlined,
+                  size: 16,
+                  tooltip: 'Send activation email',
+                  onPressed: () => controller.sendEmailCreationSubscribe(subscription),
                 ),
               ],
             ),
           ),
-
-          _buildActionButton(
-            icon: Icon(
-              Icons.arrow_forward_ios_outlined,
-              size: 20,
-              color: subscription.licensesCount.value != 0 ? AppTheme.primaryBlue : AppTheme.textSecondary,
+          // Devices
+          TCell(
+            width: 66,
+            child: Text(
+              '${subscription.licensesCount.value} / ${subscription.maxDevices}',
+              style: t.numeric.copyWith(color: hasLicences ? c.textPrimary : c.textSecondary),
             ),
-            tooltip: 'Open Licenses',
-            color: subscription.licensesCount.value != 0 ? AppTheme.primaryBlue : AppTheme.textSecondary,
-            onTap: () => subscription.licensesCount.value != 0 ? controller.openLicenses(subscription) : null,
+          ),
+          // Expiry
+          TCell(
+            width: 150,
+            child: Padding(padding: const EdgeInsets.only(right: Space.x3), child: _ExpiryCell(subscription: subscription, tone: tone)),
+          ),
+          // Note
+          TCell(
+            flex: 2,
+            child: Padding(
+              padding: const EdgeInsets.only(right: Space.x3),
+              child: (subscription.note ?? '').isEmpty
+                  ? Text('—', style: t.caption)
+                  : Tooltip(
+                      message: subscription.note!,
+                      waitDuration: const Duration(milliseconds: 600),
+                      child: Text(
+                        subscription.note!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodySecondary.copyWith(fontSize: 13),
+                      ),
+                    ),
+            ),
+          ),
+          // Enabled
+          TCell(width: 70, child: _ActiveSwitch(subscription: subscription, controller: controller)),
+          // Status
+          TCell(
+            width: 122,
+            child: StatusBadge(label: subscriptionStatusLabel(subscription.status), tone: tone),
+          ),
+          // Actions
+          TCell(
+            width: 100,
+            align: Alignment.centerRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIconButton(
+                  icon: Icons.autorenew_rounded,
+                  tooltip: 'Renew (duplicate)',
+                  onPressed: () => _run(_RowAction.renew),
+                ),
+                MoreMenuButton<_RowAction>(actions: _actions, onSelected: _run),
+                AppIconButton(
+                  icon: Icons.chevron_right_rounded,
+                  tooltip: hasLicences ? 'Open licences' : 'No device activated yet',
+                  color: hasLicences ? c.accent : null,
+                  onPressed: hasLicences ? () => controller.openLicenses(subscription) : null,
+                ),
+              ],
+            ),
           ),
         ],
-      ),
-    ).animate().fadeIn(delay: (300 + (index * 50)).ms);
+      );
+    });
   }
+}
 
-  void dialogConfirmDelete(SubscriptionModel subscription) {
-    Get.dialog(
-      AlertDialog(
-        title: const Text("Delete Subscription"),
-        content: const Text("Are you sure you want to delete this subscription?"),
-        actions: [
-          TextButton(onPressed: () => Get.back(), child: const Text("Cancel")),
-          TextButton(
-            onPressed: () {
-              Get.back();
-              controller.deleteSubscription(subscription);
-            },
-            child: const Text("Delete", style: TextStyle(color: AppTheme.errorRed)),
-          ),
-        ],
-      ),
-    );
-  }
+/// Expiry date with a thin meter of the time left in the subscription period.
+class _ExpiryCell extends StatelessWidget {
+  const _ExpiryCell({required this.subscription, required this.tone});
+  final SubscriptionModel subscription;
+  final Tone tone;
 
-  Widget _buildStatusBadge(SubscriptionStatus status) {
-    Color color;
-
-    switch (status) {
-      case SubscriptionStatus.current:
-        color = AppTheme.accentGreen;
-
-        break;
-      case SubscriptionStatus.warning:
-        color = AppTheme.warningOrange;
-
-        break;
-      case SubscriptionStatus.expired:
-        color = AppTheme.errorRed;
-
-        break;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.text;
+    final expiry = subscription.expiryDate;
+    if (expiry == null) {
+      return Text('Not activated yet', style: t.bodySecondary);
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
-      margin: const EdgeInsets.only(right: 12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              boxShadow: status == SubscriptionStatus.current ? AppTheme.greenGlowShadow : null,
+    double? fraction;
+    final start = subscription.startDate;
+    if (start != null) {
+      final total = expiry.difference(start).inDays;
+      if (total > 0) fraction = (subscription.daysUntilExpiry / total).clamp(0.0, 1.0);
+    }
+    final days = subscription.daysUntilExpiry;
+    final left = days > 0 ? '$days day${days == 1 ? '' : 's'} left' : 'Expired';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(DateFormat('dd MMM yyyy').format(expiry), style: t.numeric),
+        const SizedBox(height: 5),
+        Row(
+          children: [
+            if (fraction != null) ...[
+              SizedBox(
+                width: 56,
+                height: 4,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: Stack(
+                    children: [
+                      Container(color: c.border),
+                      FractionallySizedBox(
+                        widthFactor: fraction,
+                        child: Container(color: c.toneColor(tone)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.x2),
+            ],
+            Flexible(
+              child: Text(
+                left,
+                overflow: TextOverflow.ellipsis,
+                style: t.caption.copyWith(color: c.toneColor(tone), fontFeatures: Fonts.tabular),
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            status.name.toUpperCase(),
-            style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
+          ],
+        ),
+      ],
     );
   }
+}
 
-  Widget _buildActiveSwitch(SubscriptionModel subscription) {
+/// Enables or disables a subscription in place (no reload of the list).
+class _ActiveSwitch extends StatelessWidget {
+  const _ActiveSwitch({required this.subscription, required this.controller});
+  final SubscriptionModel subscription;
+  final SubscriptionController controller;
+
+  @override
+  Widget build(BuildContext context) {
     RxBool isActive = (subscription.isActive == SubscriptionActive.active).obs;
-
     return Obx(
-      () => Row(
-        mainAxisAlignment: .spaceEvenly,
-        children: [
-          Text(
-            isActive.value ? 'Active' : 'Inactive',
-            style: TextStyle(
-              color: isActive.value ? AppTheme.accentGreen : AppTheme.errorRed,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-
-          Transform.scale(
-            scale: 0.7,
+      () => Tooltip(
+        message: isActive.value ? 'Disable this subscription' : 'Enable this subscription',
+        child: SizedBox(
+          width: 40,
+          height: 24,
+          child: FittedBox(
+            fit: BoxFit.contain,
             child: Switch(
               value: isActive.value,
               onChanged: (value) {
@@ -827,115 +584,10 @@ class SubscriptionView extends GetView<SubscriptionController> {
                   loadSubscription: false,
                 );
               },
-              activeThumbColor: Colors.white,
-              activeTrackColor: AppTheme.accentGreen,
-              inactiveThumbColor: Colors.white,
-              inactiveTrackColor: AppTheme.errorRed.withValues(alpha: 0.5),
-              trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionButton({
-    required Widget icon,
-    required String tooltip,
-    required VoidCallback onTap,
-    Color? color,
-  }) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: Tooltip(
-        message: tooltip,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: (color ?? AppTheme.primaryBlue).withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Center(child: icon),
           ),
         ),
       ),
     );
-  }
-
-  Widget _buildPagination() {
-    return Obx(() {
-      if (controller.totalPages.value <= 1) {
-        return const SizedBox();
-      }
-
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // Previous Button
-          IconButton(
-            onPressed: controller.currentPage.value > 1
-                ? () => controller.changePage(controller.currentPage.value - 1)
-                : null,
-            icon: const Icon(Icons.chevron_left),
-            color: AppTheme.textPrimary,
-            disabledColor: AppTheme.textTertiary,
-          ),
-
-          const SizedBox(width: 16),
-
-          // Page Numbers
-          ...List.generate(controller.totalPages.value.clamp(0, 5), (index) {
-            final pageNum = index + 1;
-            final isSelected = controller.currentPage.value == pageNum;
-
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  onTap: () => controller.changePage(pageNum),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: isSelected ? AppTheme.primaryBlue : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isSelected ? AppTheme.primaryBlue : AppTheme.borderColor.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      pageNum.toString(),
-                      style: TextStyle(
-                        color: isSelected ? Colors.white : AppTheme.textSecondary,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
-
-          const SizedBox(width: 16),
-
-          // Next Button
-          IconButton(
-            onPressed: controller.currentPage.value < controller.totalPages.value
-                ? () => controller.changePage(controller.currentPage.value + 1)
-                : null,
-            icon: const Icon(Icons.chevron_right),
-            color: AppTheme.textPrimary,
-            disabledColor: AppTheme.textTertiary,
-          ),
-        ],
-      );
-    }).animate().fadeIn(delay: 400.ms);
   }
 }

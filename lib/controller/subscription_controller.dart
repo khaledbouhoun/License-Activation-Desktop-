@@ -14,6 +14,7 @@ import 'package:softel_control/data/model/subscription_model.dart';
 import 'package:softel_control/linkapi.dart';
 import 'package:softel_control/view/license/license_view.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 
 class SubscriptionController extends GetxController {
   // Subscriptions list
@@ -44,6 +45,9 @@ class SubscriptionController extends GetxController {
   // Filter and sort
   final RxString filterStatus = 'All'.obs;
   final RxString sortBy = 'date'.obs;
+
+  /// Text typed in the search box of the subscriptions page.
+  final RxString searchQuery = ''.obs;
 
   // Type App
   RxInt selectedTypeApp = 0.obs;
@@ -126,7 +130,7 @@ class SubscriptionController extends GetxController {
         subscriptions.value = data.map((json) => SubscriptionModel.fromJson(json)).toList();
         applyFilters();
       } else {
-        Get.snackbar(
+        AppNotify.snackbar(
           'Error',
           'Failed to load subscriptions: ${response.statusCode}',
           snackPosition: SnackPosition.BOTTOM,
@@ -134,7 +138,7 @@ class SubscriptionController extends GetxController {
       }
     } catch (e) {
       print("Error loading subscriptions: $e");
-      Get.snackbar('Error', 'Exception loading subscriptions: $e', snackPosition: SnackPosition.BOTTOM);
+      AppNotify.snackbar('Error', 'Exception loading subscriptions: $e', snackPosition: SnackPosition.BOTTOM);
     } finally {
       isLoading.value = false;
     }
@@ -162,6 +166,20 @@ class SubscriptionController extends GetxController {
     // Filter by year
     filtered = filtered.where((sub) => sub.createdAt.year == selectedYear.value).toList();
 
+    // Filter by search text (client, licence key, application, note)
+    final query = searchQuery.value.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      filtered = filtered
+          .where(
+            (sub) =>
+                sub.clientName.toLowerCase().contains(query) ||
+                sub.licenseKey.toLowerCase().contains(query) ||
+                sub.applicationName.toLowerCase().contains(query) ||
+                (sub.note ?? '').toLowerCase().contains(query),
+          )
+          .toList();
+    }
+
     // Sort
     if (sortBy.value == 'date') {
       filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -173,6 +191,8 @@ class SubscriptionController extends GetxController {
 
     filteredSubscriptions.value = filtered;
     totalPages.value = (filtered.length / itemsPerPage).ceil();
+    // Stay on a page that exists when a filter shrinks the list.
+    if (currentPage.value > totalPages.value) currentPage.value = totalPages.value < 1 ? 1 : totalPages.value;
 
     // Clear selection if current items are not in filtered list
     // (Optional: depending on desired UX)
@@ -189,6 +209,13 @@ class SubscriptionController extends GetxController {
   // Change filter status
   void changeFilterStatus(String status) {
     filterStatus.value = status;
+    applyFilters();
+  }
+
+  // Search
+  void changeSearch(String query) {
+    searchQuery.value = query;
+    currentPage.value = 1;
     applyFilters();
   }
 
@@ -221,7 +248,7 @@ class SubscriptionController extends GetxController {
   // Communication Methods
   Future<void> sendWhatsAppReminder(SubscriptionModel sub) async {
     if (sub.clientPhone.isEmpty) {
-      Get.snackbar('Error', 'Client has no phone number');
+      AppNotify.snackbar('Error', 'Client has no phone number');
       return;
     }
 
@@ -244,7 +271,7 @@ class SubscriptionController extends GetxController {
       if (await canLaunchUrl(webUri)) {
         await launchUrl(webUri, mode: LaunchMode.externalApplication);
       } else {
-        Get.snackbar('Error', 'Could not launch WhatsApp');
+        AppNotify.snackbar('Error', 'Could not launch WhatsApp');
       }
     }
   }
@@ -262,18 +289,17 @@ class SubscriptionController extends GetxController {
     }
 
     if (targets.isEmpty) {
-      Get.snackbar('Info', 'No subscriptions identified for reminder');
+      AppNotify.snackbar('Info', 'No subscriptions identified for reminder');
       return;
     }
 
     // Since launching many URLs at once is problematic, we'll suggest processing one by one or confirm
-    Get.defaultDialog(
-      title: "Send WhatsApp Reminders",
-      middleText: "Send reminders to ${targets.length} clients?",
-      textConfirm: "Yes",
-      textCancel: "Cancel",
+    showConfirmDialog(
+      title: "Send WhatsApp reminders",
+      message: "WhatsApp opens once for each of the ${targets.length} clients, with the reminder ready to send.",
+      confirmLabel: "Send ${targets.length} reminders",
+      destructive: false,
       onConfirm: () async {
-        Get.back();
         for (var sub in targets) {
           await sendWhatsAppReminder(sub);
           // Small delay to allow browser/app to breathe
@@ -295,18 +321,17 @@ class SubscriptionController extends GetxController {
     }
 
     if (targets.isEmpty) {
-      Get.snackbar('Info', 'No subscriptions identified for reminder');
+      AppNotify.snackbar('Info', 'No subscriptions identified for reminder');
       return;
     }
 
-    Get.defaultDialog(
-      title: "Send Email Reminders",
-      middleText: "Send reminders to ${targets.length} clients?",
-      textConfirm: "Yes",
-      textCancel: "Cancel",
+    showConfirmDialog(
+      title: "Send email reminders",
+      message: "A renewal reminder email goes to each of the ${targets.length} clients.",
+      confirmLabel: "Send ${targets.length} emails",
+      destructive: false,
       onConfirm: () async {
         isLoadingSend.value = true;
-        Get.back();
         int successCount = 0;
         int failCount = 0;
 
@@ -321,7 +346,7 @@ class SubscriptionController extends GetxController {
           }
         }
 
-        Get.snackbar(
+        AppNotify.snackbar(
           'Summary',
           'Emails sent: $successCount, Failed: $failCount',
           snackPosition: SnackPosition.BOTTOM,
@@ -335,7 +360,7 @@ class SubscriptionController extends GetxController {
 
   Future<void> sendEmailReminder(SubscriptionModel sub) async {
     if (sub.clientEmail.isEmpty) {
-      Get.snackbar('Error', 'Client ${sub.clientName} has no email');
+      AppNotify.snackbar('Error', 'Client ${sub.clientName} has no email');
       return;
     }
 
@@ -581,7 +606,7 @@ class SubscriptionController extends GetxController {
     try {
       await send(message, smtpServer);
     } catch (e) {
-      Get.snackbar(
+      AppNotify.snackbar(
         'Error',
         'Failed to send email to ${sub.clientName}: $e',
         snackPosition: SnackPosition.BOTTOM,
@@ -594,7 +619,7 @@ class SubscriptionController extends GetxController {
 
   Future<void> sendEmailCreationSubscribe(SubscriptionModel sub) async {
     if (sub.clientEmail.isEmpty) {
-      Get.snackbar('Error', 'Client ${sub.clientName} has no email');
+      AppNotify.snackbar('Error', 'Client ${sub.clientName} has no email');
       return;
     }
 
@@ -990,9 +1015,9 @@ class SubscriptionController extends GetxController {
 
     try {
       await send(message, smtpServer);
-      Get.snackbar('Success', 'Creation email sent to ${sub.clientName}', snackPosition: SnackPosition.BOTTOM);
+      AppNotify.snackbar('Success', 'Creation email sent to ${sub.clientName}', snackPosition: SnackPosition.BOTTOM);
     } catch (e) {
-      Get.snackbar(
+      AppNotify.snackbar(
         'Error',
         'Failed to send email to ${sub.clientName}: $e',
         snackPosition: SnackPosition.BOTTOM,
@@ -1007,7 +1032,7 @@ class SubscriptionController extends GetxController {
 
   void copyLicenseKey(String licenseKey) {
     Clipboard.setData(ClipboardData(text: licenseKey));
-    Get.snackbar('Success', 'License key copied to clipboard', snackPosition: SnackPosition.BOTTOM);
+    AppNotify.snackbar('Success', 'License key copied to clipboard', snackPosition: SnackPosition.BOTTOM);
   }
 
   void openLicenses(SubscriptionModel subscription) async {
@@ -1029,13 +1054,13 @@ class SubscriptionController extends GetxController {
       var response = await authPost(AppLink.subscriptions, subscription.toJson());
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        Get.snackbar("Success", "Subscription added", snackPosition: SnackPosition.BOTTOM);
+        AppNotify.snackbar("Success", "Subscription added", snackPosition: SnackPosition.BOTTOM);
         await loadSubscriptions();
       } else {
-        Get.snackbar("Error", "Failed to add: ${response.body}", snackPosition: SnackPosition.BOTTOM);
+        AppNotify.snackbar("Error", "Failed to add: ${response.body}", snackPosition: SnackPosition.BOTTOM);
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception: $e", snackPosition: SnackPosition.BOTTOM);
+      AppNotify.snackbar("Error", "Exception: $e", snackPosition: SnackPosition.BOTTOM);
     }
   }
 
@@ -1046,13 +1071,13 @@ class SubscriptionController extends GetxController {
       var response = await authPut("${AppLink.subscriptions}/${subscription.id}", subscription.toJson());
 
       if (response.statusCode == 200) {
-        Get.snackbar("Success", "Subscription updated", snackPosition: SnackPosition.BOTTOM);
+        AppNotify.snackbar("Success", "Subscription updated", snackPosition: SnackPosition.BOTTOM);
         if (loadSubscription) await loadSubscriptions();
       } else {
-        Get.snackbar("Error", "Failed to update: ${response.body}", snackPosition: SnackPosition.BOTTOM);
+        AppNotify.snackbar("Error", "Failed to update: ${response.body}", snackPosition: SnackPosition.BOTTOM);
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception: $e", snackPosition: SnackPosition.BOTTOM);
+      AppNotify.snackbar("Error", "Exception: $e", snackPosition: SnackPosition.BOTTOM);
     } finally {}
   }
 
@@ -1067,12 +1092,12 @@ class SubscriptionController extends GetxController {
         subscriptions.removeWhere((sub) => sub.id == subscription.id);
         applyFilters();
 
-        Get.snackbar('Success', 'Subscription deleted successfully', snackPosition: SnackPosition.BOTTOM);
+        AppNotify.snackbar('Success', 'Subscription deleted successfully', snackPosition: SnackPosition.BOTTOM);
       } else {
-        Get.snackbar('Error', 'Failed to delete: ${response.statusCode}', snackPosition: SnackPosition.BOTTOM);
+        AppNotify.snackbar('Error', 'Failed to delete: ${response.statusCode}', snackPosition: SnackPosition.BOTTOM);
       }
     } catch (e) {
-      Get.snackbar('Error', 'Exception deleting subscription: $e', snackPosition: SnackPosition.BOTTOM);
+      AppNotify.snackbar('Error', 'Exception deleting subscription: $e', snackPosition: SnackPosition.BOTTOM);
     }
   }
 }

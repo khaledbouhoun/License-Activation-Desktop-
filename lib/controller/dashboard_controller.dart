@@ -9,6 +9,7 @@ import 'package:softel_control/controller/cloudflare_controller.dart';
 import 'package:softel_control/core/functions/auth_post.dart';
 import 'package:softel_control/data/model/license_model.dart';
 import 'package:softel_control/linkapi.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 
 class DashboardController extends GetxController {
   // Current selected navigation index
@@ -189,13 +190,13 @@ class DashboardController extends GetxController {
 
         licenses.value = data.map((e) => LicenseModel.fromJson(e)).toList();
       } else {
-        Get.snackbar(
+        AppNotify.snackbar(
           "Error",
           "Failed to load applications: ${response.statusCode}",
         );
       }
     } catch (e) {
-      Get.snackbar("Error", "Exception loading applications: $e");
+      AppNotify.snackbar("Error", "Exception loading applications: $e");
     } finally {
       isLoading.value = false;
     }

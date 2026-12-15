@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:softel_control/core/constant/app_theme.dart';
 import 'package:softel_control/data/model/cloudflare_models.dart';
+import 'package:softel_control/widget/ui/ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// How to install the tunnel on the client's Windows PC.
@@ -24,85 +24,92 @@ class InstallCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceLight.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.borderColor.withValues(alpha: 0.3)),
-      ),
+    final c = context.colors;
+    final t = context.text;
+    return Panel(
+      title: 'Install on the client PC (Windows)',
+      subtitle: 'Four steps, done once per PC',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Install on the client PC (Windows)',
-              style: TextStyle(color: AppTheme.textPrimary, fontSize: 16, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 12),
-          const _Step(n: 1, text: 'Download cloudflared on the client PC, rename it to cloudflared.exe and put it in a folder, e.g. C:\\cloudflared.'),
-          const _Step(n: 2, text: 'Open Command Prompt as administrator (right-click › Run as administrator) in that folder.'),
-          const _Step(n: 3, text: 'Paste the command below and press Enter. The tunnel starts as a Windows service and restarts with the PC.'),
-          const _Step(n: 4, text: 'Wait a few seconds: the status above turns Healthy when the PC is connected.'),
-          const SizedBox(height: 12),
+          const _Step(
+            n: 1,
+            text: 'Download cloudflared on the client PC, rename it to cloudflared.exe and put it in a folder, e.g. C:\\cloudflared.',
+          ),
+          const _Step(
+            n: 2,
+            text: 'Open Command Prompt as administrator (right-click › Run as administrator) in that folder.',
+          ),
+          const _Step(
+            n: 3,
+            text: 'Paste the command below and press Enter. The tunnel starts as a Windows service and restarts with the PC.',
+          ),
+          const _Step(n: 4, text: 'Wait a few seconds: the status above turns Healthy when the PC is connected.', last: true),
+          const SizedBox(height: Space.x4),
           if (info == null)
-            ElevatedButton.icon(
+            AppButton(
               key: const Key('install-load'),
-              onPressed: loading ? null : onLoad,
-              icon: loading
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.terminal),
-              label: const Text('Get install command'),
+              label: 'Get install command',
+              icon: Icons.terminal_rounded,
+              kind: ButtonKind.primary,
+              loading: loading,
+              onPressed: onLoad,
             )
           else ...[
-            Row(
-              children: [
-                TextButton.icon(
-                  onPressed: () => launchUrl(Uri.parse(info!.downloadUrl)),
-                  icon: const Icon(Icons.download),
-                  label: const Text('Download cloudflared.exe'),
-                ),
-              ],
+            AppButton(
+              label: 'Download cloudflared.exe',
+              icon: Icons.download_rounded,
+              onPressed: () => launchUrl(Uri.parse(info!.downloadUrl)),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: Space.x3),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(Space.x4, Space.x3, Space.x2, Space.x3),
               decoration: BoxDecoration(
-                color: AppTheme.backgroundDark,
-                borderRadius: BorderRadius.circular(8),
+                color: c.surfaceSunken,
+                borderRadius: Radii.smAll,
+                border: Border.all(color: c.border),
               ),
-              child: SelectableText(
-                showToken ? info!.command : info!.maskedCommand,
-                key: const Key('install-command'),
-                style: const TextStyle(fontFamily: 'Consolas', color: AppTheme.primaryBlueLight, fontSize: 13),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text('>', style: t.mono.copyWith(color: c.textTertiary)),
+                  ),
+                  const SizedBox(width: Space.x2),
+                  Expanded(
+                    child: SelectableText(
+                      showToken ? info!.command : info!.maskedCommand,
+                      key: const Key('install-command'),
+                      style: t.mono,
+                    ),
+                  ),
+                  const SizedBox(width: Space.x2),
+                  AppButton(
+                    key: const Key('install-toggle'),
+                    label: showToken ? 'Hide' : 'Show',
+                    icon: showToken ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                    kind: ButtonKind.ghost,
+                    onPressed: onToggleToken,
+                  ),
+                  AppButton(
+                    key: const Key('install-copy'),
+                    label: 'Copy command',
+                    icon: Icons.copy_rounded,
+                    kind: ButtonKind.ghost,
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: info!.command));
+                      AppNotify.show('Command copied', 'Treat it like a password.', tone: Tone.success);
+                    },
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                TextButton.icon(
-                  key: const Key('install-toggle'),
-                  onPressed: onToggleToken,
-                  icon: Icon(showToken ? Icons.visibility_off : Icons.visibility),
-                  label: Text(showToken ? 'Hide' : 'Show'),
-                ),
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  key: const Key('install-copy'),
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: info!.command));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Command copied. Treat it like a password.')),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.copy),
-                  label: const Text('Copy command'),
-                ),
-              ],
-            ),
-            const Text(
-              'The token gives access to this tunnel. Send it only to the client, never post it publicly.',
-              style: TextStyle(color: AppTheme.warningOrange, fontSize: 12),
+            const SizedBox(height: Space.x3),
+            const InlineAlert(
+              tone: Tone.warning,
+              message: 'The token gives access to this tunnel. Send it only to the client, never post it publicly.',
             ),
           ],
         ],
@@ -111,20 +118,40 @@ class InstallCard extends StatelessWidget {
   }
 }
 
+/// One numbered step. These are a real sequence, so they are numbered.
 class _Step extends StatelessWidget {
   final int n;
   final String text;
-  const _Step({required this.n, required this.text});
+  final bool last;
+  const _Step({required this.n, required this.text, this.last = false});
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.text;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: EdgeInsets.only(bottom: last ? 0 : Space.x3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('$n.  ', style: const TextStyle(color: AppTheme.primaryBlue, fontWeight: FontWeight.bold)),
-          Expanded(child: Text(text, style: const TextStyle(color: AppTheme.textSecondary))),
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: c.surfaceSunken,
+              shape: BoxShape.circle,
+              border: Border.all(color: c.border),
+            ),
+            child: Text('$n', style: t.caption.copyWith(color: c.textSecondary, fontWeight: FontWeight.w600)),
+          ),
+          const SizedBox(width: Space.x3),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(text, style: t.bodySecondary),
+            ),
+          ),
         ],
       ),
     );
