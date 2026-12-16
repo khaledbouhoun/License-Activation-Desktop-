@@ -55,6 +55,105 @@ void main() {
     });
   });
 
+  group('certificate error fallback', () {
+    http.Client tlsFails() => MockClient((_) async => throw const HandshakeException('CERTIFICATE_VERIFY_FAILED'));
+
+    test('downloads through curl.exe when Dart cannot verify the certificate', () async {
+      final calls = <(String, List<String>, Map<String, String>)>[];
+      final installer = CloudflaredInstaller(
+        cacheDirectory: dir.path,
+        client: tlsFails,
+        systemRoot: r'C:\Win',
+        runProcess: (exe, args, env) async {
+          calls.add((exe, args, env));
+          File(args[args.indexOf('--output') + 1]).writeAsBytesSync(fakeExe());
+          return ProcessResult(1, 0, '', '');
+        },
+      );
+      final path = await installer.ensure('https://example.test/cloudflared.exe?a=1&b=2');
+      expect(File(path).existsSync(), isTrue);
+      expect(calls.single.$1, r'C:\Win\System32\curl.exe');
+      expect(calls.single.$2.last, 'https://example.test/cloudflared.exe?a=1&b=2'); // its own argument
+      expect(calls.single.$2, isNot(contains('--insecure')));
+      expect(calls.single.$2, isNot(contains('-k')));
+    });
+
+    test('then PowerShell, with the link passed in the environment', () async {
+      final calls = <(String, List<String>, Map<String, String>)>[];
+      final installer = CloudflaredInstaller(
+        cacheDirectory: dir.path,
+        client: tlsFails,
+        systemRoot: r'C:\Win',
+        runProcess: (exe, args, env) async {
+          calls.add((exe, args, env));
+          if (exe.endsWith('curl.exe')) return ProcessResult(1, 35, '', 'schannel: failed');
+          File(env['SOFTEL_DOWNLOAD_OUT']!).writeAsBytesSync(fakeExe());
+          return ProcessResult(2, 0, '', '');
+        },
+      );
+      await installer.ensure('https://example.test/x.exe');
+      expect(calls, hasLength(2));
+      expect(calls.last.$1, endsWith(r'powershell.exe'));
+      expect(calls.last.$3['SOFTEL_DOWNLOAD_URL'], 'https://example.test/x.exe');
+      expect(calls.last.$2.join(' '), isNot(contains('example.test')));
+    });
+
+    test('a clear error when every method fails, and nothing is kept', () async {
+      final installer = CloudflaredInstaller(
+        cacheDirectory: dir.path,
+        client: tlsFails,
+        systemRoot: r'C:\Win',
+        runProcess: (exe, args, env) async => ProcessResult(1, 1, '', 'failed'),
+      );
+      await expectLater(
+        installer.ensure('https://example.test/x.exe'),
+        throwsA(isA<InstallerDownloadException>().having((e) => e.message, 'message', contains('browser'))),
+      );
+      expect(dir.listSync(), isEmpty);
+    });
+
+    test('other errors (HTTP 404) do not trigger the fallback', () async {
+      var ran = false;
+      final installer = CloudflaredInstaller(
+        cacheDirectory: dir.path,
+        client: () => MockClient((_) async => http.Response('', 404)),
+        runProcess: (exe, args, env) async {
+          ran = true;
+          return ProcessResult(1, 0, '', '');
+        },
+      );
+      await expectLater(installer.ensure('https://example.test/x.exe'), throwsA(isA<HttpException>()));
+      expect(ran, isFalse);
+    });
+
+    test('real curl.exe download (set DOWNLOAD_TEST=1)', () async {
+      final installer = CloudflaredInstaller(cacheDirectory: dir.path, client: tlsFails);
+      final path = await installer.ensure(
+          'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe');
+      expect(File(path).lengthSync(), greaterThan(10 * 1024 * 1024));
+    }, skip: Platform.environment['DOWNLOAD_TEST'] != '1', timeout: const Timeout(Duration(minutes: 5)));
+  });
+
+  test('controller opens the browser when no download method works', () async {
+    Get.testMode = true;
+    final c = CloudflareController();
+    c.install.value = const TunnelInstallInfo(downloadUrl: 'https://example.test/x.exe', token: 't', command: 'c');
+    c.installer = CloudflaredInstaller(
+      cacheDirectory: dir.path,
+      client: () => MockClient((_) async => throw const HandshakeException('CERTIFICATE_VERIFY_FAILED')),
+      runProcess: (exe, args, env) async => ProcessResult(1, 1, '', 'failed'),
+    );
+    Uri? opened;
+    c.openDownloadInBrowser = (u) async {
+      opened = u;
+      return true;
+    };
+    c.copyFilesToClipboard = (_) => fail('nothing to copy');
+    expect(await c.copyInstallerToClipboard(), isFalse);
+    expect(opened.toString(), 'https://example.test/x.exe');
+    Get.reset();
+  });
+
   group('copy installer to the clipboard', () {
     setUp(() {
       Get.testMode = true;

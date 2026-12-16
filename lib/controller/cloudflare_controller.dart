@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:softel_control/core/functions/auth_post.dart';
 import 'package:softel_control/core/services/cloudflared_installer.dart';
 import 'package:softel_control/core/services/windows_clipboard.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:softel_control/data/model/cloudflare_models.dart';
 import 'package:softel_control/linkapi.dart';
 import 'package:softel_control/widget/ui/ui.dart';
@@ -50,6 +51,7 @@ class CloudflareController extends GetxController {
   final RxBool installerBusy = false.obs;
   CloudflaredInstaller installer = CloudflaredInstaller();
   void Function(List<String> paths) copyFilesToClipboard = WindowsClipboard.copyFiles;
+  Future<bool> Function(Uri url) openDownloadInBrowser = launchUrl;
   Timer? _statusTimer;
 
   static const statusRefreshEvery = Duration(seconds: 10);
@@ -193,6 +195,17 @@ class CloudflareController extends GetxController {
         tone: Tone.success,
       );
       return true;
+    } on InstallerDownloadException catch (e) {
+      // Let the browser download it: it uses Windows' own certificate checks.
+      final url = install.value?.downloadUrl;
+      if (url != null && url.isNotEmpty) await openDownloadInBrowser(Uri.parse(url));
+      AppNotify.show(
+        'Download opened in the browser',
+        '${e.message.split(' Details:').first} The browser is downloading it now: copy cloudflared.exe from Downloads.',
+        tone: Tone.warning,
+        duration: const Duration(seconds: 12),
+      );
+      return false;
     } catch (e) {
       AppNotify.show('Installer', 'Could not copy cloudflared.exe: ${_reason(e)}', tone: Tone.danger);
       return false;
